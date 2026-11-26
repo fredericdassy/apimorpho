@@ -165,7 +165,7 @@ main{max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-le
       <img class="reperes-img" src="ressources/reperes.jpg" alt="Aile antérieure avec les 19 jonctions de nervures numérotées" loading="lazy">
     </aside>
   </div>
-  <p class="apropos">ApiMorpho 1.01, version téléphone (essai). Outil d'orientation, pas un test génétique : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera).<br>
+  <p class="apropos">ApiMorpho 1.01, version téléphone 3 (planches), essai. Outil d'orientation, pas un test génétique : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera).<br>
   Références : Nawrocka A., Kandemir İ., Fuchs S., Tofilski A. (2018), Apidologie 49:172–184, CC BY 4.0. Détection des points entraînée notamment sur Oleksa A. et al. (2023), GigaScience 12:giad019. Calcul : ONNX Runtime.<br>
   © 2026 L'Abeille Namuroise — <a href="https://www.labeillenamuroise.be/">www.labeillenamuroise.be</a></p>
 </main>
@@ -334,7 +334,7 @@ async function chercherPlanche(bm, W, H) {
   const c = cv.getContext("2d", { willReadFrequently: true });
   c.drawImage(bm, 0, 0, w, h);
   const rgba = c.getImageData(0, 0, w, h).data, regs = m.trouverAiles(m.grisMin(rgba, w, h), COTE_PLANCHE);
-  if (regs.length < 2) return null;
+  if (regs.length < 2) return regs.petites >= 2 ? { petites: regs.petites, longueur: regs.longueurPetites / f } : null;
   // couleur du fond : médiane des pixels hors des ailes
   const mk = document.createElement("canvas"); mk.width = w; mk.height = h;
   const cm = mk.getContext("2d", { willReadFrequently: true });
@@ -406,7 +406,18 @@ async function ajouterPhotos(fichiers) {
     try {
       // planche ? (plusieurs ailes sur la photo)
       const bm = await bitmap(f), W = bm.width || bm.naturalWidth, H = bm.height || bm.naturalHeight;
-      const planche = await chercherPlanche(bm, W, H);
+      let planche = await chercherPlanche(bm, W, H);
+      if (planche && planche.petites) {
+        const garder = await new Promise(resolve => {
+          feuille(`<h3>Ailes trop petites pour être découpées</h3><p>${esc(f.name)} : ${planche.petites} ailes repérées, mais elles ne mesurent qu'environ ${f0(planche.longueur)} pixels de long sur la photo. Il en faut au moins 600 à 800 pour placer les 19 points avec précision.</p><p>Rapprochez le téléphone pour que la lame (ou la feuille) remplisse la photo, ou photographiez les ailes par groupes de 3 ou 4, ou une par une.</p><button class="bt plein" data-non>Ne pas importer cette photo</button><button class="bt" data-ok>L'importer quand même (une seule aile)</button>`, c => {
+            c.querySelector("[data-ok]").addEventListener("click", () => { quandFerme = null; fermerFeuille(); resolve(true); });
+            c.querySelector("[data-non]").addEventListener("click", () => { quandFerme = null; fermerFeuille(); resolve(false); });
+          });
+          quandFerme = () => resolve(false);
+        });
+        if (!garder) continue;
+        planche = null;
+      }
       if (planche && await demanderDecoupe(f.name, bm, W, H, planche)) {
         const base = (f.name || "planche").replace(/\.[^.]+$/, "");
         toast(`Découpage de ${planche.regions.length} ailes…`);

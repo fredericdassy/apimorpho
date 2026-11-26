@@ -1,6 +1,6 @@
 // ApiMorpho — fonctionnement hors ligne (version installable uniquement).
 // Changer VERSION à chaque mise à jour des fichiers : l'ancien cache est alors remplacé.
-const VERSION = "apimorpho-1.01-2";   // 2 : découpage des planches
+const VERSION = "apimorpho-1.01-3";   // 3 : mises à jour immédiates, ailes trop petites signalées
 const FICHIERS = ["./", "index.html", "moteur.js", "travailleur.js", "manifest.json",
   "modeles/classifieur.json", "modeles/cadrage.json", "modeles/modele.json",
   "ressources/reperes.jpg", "ressources/icone-180.png", "ressources/icone-192.png", "ressources/icone-512.png",
@@ -23,8 +23,13 @@ self.addEventListener("fetch", e => {
   const r = e.request;
   if (r.method !== "GET") return;
   const u = new URL(r.url);
-  if (u.origin === location.origin) {
-    // fichiers de l'appli : d'abord le cache (hors ligne), sinon le réseau
+  if (u.origin === location.origin && /\.(html|js|json)$|\/$/.test(u.pathname)) {
+    // page, scripts et réglages : d'abord le réseau (mise à jour dès l'ouverture), sinon la copie gardée
+    const reseau = fetch(r).then(rep => { if (rep.ok) { const copie = rep.clone(); caches.open(VERSION).then(c => c.put(r, copie)); } return rep; });
+    const delai = new Promise(ok => setTimeout(ok, 4000)).then(() => caches.match(r, { ignoreSearch: true }));
+    e.respondWith(Promise.race([reseau.catch(() => caches.match(r, { ignoreSearch: true })), delai.then(c => c || reseau)]));
+  } else if (u.origin === location.origin) {
+    // gros fichiers (réseau de points, moteur, images) : d'abord le cache, sinon le réseau
     e.respondWith(caches.match(r, { ignoreSearch: true }).then(c => c || fetch(r)));
   } else if (u.hostname.endsWith("fonts.googleapis.com") || u.hostname.endsWith("fonts.gstatic.com")) {
     // polices : le réseau si possible, sinon la copie gardée

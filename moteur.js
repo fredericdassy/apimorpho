@@ -815,17 +815,19 @@ export function trouverAiles(gris, coteMax = 1600) {
     const surBord = x === 0 || y === 0 || x === w - 1 || y === h - 1 || etiq[y * w + x - 1] !== e || etiq[y * w + x + 1] !== e || etiq[(y - 1) * w + x] !== e || etiq[(y + 1) * w + x] !== e;
     if (surBord) { bords[e].push([x, y]); bord[e]++; }
   }
-  const cands = [];
+  const cands = [], petites = [];
   for (let e = 1; e <= n; e++) {
     const aire = compte[e] - bord[e] / 2;                  // proche de l'aire du contour (centres des pixels)
-    if (aire < w * h * 0.004) continue;
+    if (aire < w * h * 0.0003) continue;
     const H = enveloppe(bords[e]), r = rectangleMin(H), env = airePoly(H);
     const solidite = env ? aire / env : 0;
     if (!(r.lo / r.la >= 1.7 && r.lo / r.la <= 7) || solidite < 0.45) continue;
     if (x0[e] <= 1 || y0[e] <= 1 || x1[e] + 1 >= w - 1 || y1[e] + 1 >= h - 1) continue;   // aile coupée par le bord
+    if (aire < w * h * 0.004) { petites.push(r.lo / f); continue; }                       // forme d'aile, mais trop petite
     cands.push({ aire, H });
   }
-  if (!cands.length) return [];
+  const sansAile = () => { const v = []; v.petites = petites.length; v.longueurPetites = petites.length ? petites.sort((a, b) => a - b)[Math.floor(petites.length / 2)] : 0; return v; };
+  if (!cands.length) return sansAile();
   const amax = Math.max(...cands.map(c => c.aire)), grandes = cands.map(c => c.aire).filter(a => a >= 0.5 * amax).sort((a, b) => a - b);
   const ref = grandes.length % 2 ? grandes[(grandes.length - 1) / 2] : (grandes[grandes.length / 2 - 1] + grandes[grandes.length / 2]) / 2;
   const regions = [];
@@ -847,5 +849,7 @@ export function trouverAiles(gris, coteMax = 1600) {
   rangs.push(courant);
   const ordre = rangs.flatMap(rg => rg.sort((a, b) => a.cx - b.cx));
   ordre.forEach((r, i) => { r.numero = i + 1; });
+  ordre.petites = petites.length;
+  ordre.longueurPetites = sansAile().longueurPetites;
   return ordre;
 }
