@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ApiMorpho téléphone</title>
+<meta name="theme-color" content="#f5b301">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="ressources/icone-180.png">
+<link rel="icon" href="ressources/icone-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* VOICE  outil de terrain pour apiculteurs : calme, précis, lisible dehors
+   IDEA   la fiche de colonie et son cadre de cire : chaque aile est une alvéole
+   PICTURE un rayon d'alvéoles, une par aile, colorées par sous-espèce, qui se remplissent de miel pendant l'analyse ; puis l'aile elle-même avec ses 19 points
+   COLOUR blanc / nuit brun-noir, bande miel #f5b301, encre propolis, rouge pour les points à vérifier
+   TYPE   Archivo 800 pour les titres + Atkinson Hyperlegible pour le texte
+   LAYOUT téléphone : bande, verdict, rayon, ailes, barre d'action collée en bas ; large : verdict et rayon à gauche, ailes à droite */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15120d);--ink:light-dark(#1c1407,#f3ecdf);--doux:light-dark(#6b5f4d,#b3a790);--pan:light-dark(#f5f1ea,#211c15);--trait:light-dark(#e2d9c8,#3d3529);--miel:#f5b301;--miel-f:#c98a00;--cire:light-dark(#fff1c2,#3a2f17);--rouge:light-dark(#c62218,#ff6b5e);--ok:light-dark(#1f6f3a,#7fd39b);--mel:light-dark(#24201a,#6b6152);--car:light-dark(#8a5a00,#b7791f);--lig:#d9a400;--cau:light-dark(#6e7a84,#a3b4c1);--cau-t:light-dark(#fff,#1c1407);--bord-cel:light-dark(#ffffff,#15120d)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+button{font:inherit;color:inherit}
+svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bande{position:sticky;top:0;z-index:5;background:var(--miel);color:#1c1407;display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));min-height:60px}
+.bande h1{font-size:22px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bande small{display:block;font:600 13px "Atkinson Hyperlegible",sans-serif;letter-spacing:0;opacity:.8}
+.ib{width:44px;height:44px;border:0;border-radius:12px;background:transparent;display:grid;place-items:center;cursor:pointer}
+.ib:hover{background:rgb(0 0 0/.08)}
+.ib:focus-visible,.bt:focus-visible,a:focus-visible,input:focus-visible,.carte:focus-visible{outline:3px solid var(--miel-f);outline-offset:2px}
+main{max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left,0px)) 120px}
+.bt{min-height:48px;padding:0 18px;border-radius:14px;border:1.5px solid var(--trait);background:var(--bg);display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;cursor:pointer;text-decoration:none;color:var(--ink)}
+.bt:hover{border-color:var(--doux)}
+.bt.plein{background:#1c1407;color:#fff7e0;border-color:#1c1407}
+:root[data-theme=dark] .bt.plein{background:var(--miel);color:#1c1407;border-color:var(--miel)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .bt.plein{background:var(--miel);color:#1c1407;border-color:var(--miel)}}
+.bt.rouge{color:var(--rouge)}
+.bt:disabled{opacity:.45;cursor:default}
+.actions{position:fixed;left:0;right:0;bottom:0;z-index:4;display:flex;gap:10px;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--trait);justify-content:center}
+.actions .bt{flex:1;max-width:280px}
+.moteur{display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--pan);font-size:15px;margin-bottom:16px}
+.moteur .barre{flex:1;height:8px;border-radius:4px;background:var(--trait);overflow:hidden}
+.moteur .barre i{display:block;height:100%;background:var(--miel)}
+.moteur.erreur{background:color-mix(in srgb,var(--rouge) 12%,var(--bg));}
+.pastille{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
+.accueil{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:860px){.accueil{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
+.intro h2{font-size:clamp(30px,6vw,44px);margin:8px 0 10px}
+.intro p{margin:0 0 14px;max-width:62ch;color:var(--doux)}
+.reperes-img{width:100%;border-radius:14px;display:block;border:1px solid var(--trait)}
+.liste{display:grid;gap:12px;margin-top:18px}
+.carte{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;padding:14px;border-radius:16px;border:1.5px solid var(--trait);background:var(--bg);text-align:left;cursor:pointer;width:100%}
+.carte:hover{border-color:var(--doux)}
+.carte .mini{grid-row:span 2;width:64px;height:56px}
+.carte b{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.carte span{color:var(--doux);font-size:14px}
+.conseils{background:var(--pan);border-radius:18px;padding:18px 20px}
+.conseils h3{font-size:22px;margin-bottom:10px}
+.conseils ol{margin:0;padding-left:22px}
+.conseils li{margin:6px 0}
+.apropos{font-size:14px;color:var(--doux);margin-top:28px;max-width:70ch}
+.apropos a{color:inherit}
+.colonie{display:grid;gap:22px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.colonie{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.colonie>.droite{position:sticky;top:76px}}
+.verdict h2{font-size:clamp(28px,6.2vw,44px);margin:2px 0 12px}
+.puce{display:inline-block;padding:6px 12px;border-radius:999px;color:#fff;font-weight:700;font-size:15px;margin-bottom:10px}
+.explic{margin:0 0 10px;max-width:64ch}
+.alerte{margin:8px 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--miel) 22%,var(--bg));font-size:15px}
+.rayon{position:relative;margin:14px 0 6px}
+.rayon svg{display:block;width:100%}
+.rayon text{font:700 14px "Atkinson Hyperlegible",sans-serif;pointer-events:none}
+.rayon .cel{cursor:pointer}
+.rayon .cel:focus-visible path{stroke:var(--miel-f);stroke-width:4}
+@media(prefers-reduced-motion:no-preference){.rayon rect.niveau{transition:y .4s ease,height .4s ease}}
+.parts{display:grid;gap:6px;margin:10px 0 4px}
+.part{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.part .jauge{height:14px;border-radius:7px;background:var(--pan);overflow:hidden}
+.part .jauge i{display:block;height:100%}
+.part em{font-style:normal;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--doux)}
+.details{margin-top:14px;font-size:15px;border-top:1px solid var(--trait);padding-top:12px}
+.details p{margin:4px 0}
+.tab{width:100%;border-collapse:collapse;margin-top:8px;font-size:15px}
+.tab th,.tab td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--trait);vertical-align:top}
+.tab td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tab th{font-size:14px;color:var(--doux);font-weight:700}
+.ailes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.aile{position:relative;border-radius:14px;border:1.5px solid var(--trait);overflow:hidden;background:var(--pan);cursor:pointer;text-align:left;padding:0;display:flex;flex-direction:column}
+.aile img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--trait)}
+.aile div{padding:8px 10px;font-size:14px;line-height:1.3}
+.aile b{display:block;font-size:15px}
+.aile .num{position:absolute;top:6px;left:6px;background:var(--bg);border-radius:8px;padding:1px 8px;font-weight:700;font-size:14px}
+.aile.ecartee img{opacity:.35;filter:grayscale(1)}
+.etat-rouge{color:var(--rouge)}
+.etat-ok{color:var(--ok)}
+.vide{padding:22px;border:2px dashed var(--trait);border-radius:18px;text-align:center;color:var(--doux)}
+.sec h3{font-size:22px;margin:4px 0 12px}
+.editeur{position:fixed;inset:0;z-index:20;background:#0f0d0a;color:#f3ecdf;display:flex;flex-direction:column}
+.editeur .haut{display:flex;align-items:center;gap:6px;padding:calc(6px + env(safe-area-inset-top,0px)) 8px 6px;background:#1b1812}
+.editeur .haut h2{font-size:18px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.editeur .haut small{display:block;font:400 13px "Atkinson Hyperlegible",sans-serif;color:#c9bda6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.editeur .ib:hover{background:rgb(255 255 255/.1)}
+.zone{position:relative;flex:1;touch-action:none;overflow:hidden}
+#toile{position:absolute;inset:0;width:100%;height:100%}
+.loupe{position:absolute;top:10px;width:150px;height:150px;border-radius:50%;border:3px solid var(--miel);box-shadow:0 4px 18px rgb(0 0 0/.5);pointer-events:none;display:none}
+.info{padding:8px 14px;font-size:15px;background:#1b1812;min-height:40px}
+.info b{color:var(--miel)}
+.bas{display:flex;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));background:#1b1812;overflow-x:auto}
+.bas .bt{background:#2a251d;border-color:#3d3529;color:#f3ecdf;min-height:46px;padding:0 12px;flex:none}
+.bas .bt.plein{background:var(--miel);color:#1c1407;border-color:var(--miel);flex:1 0 auto}
+.bas .bt.rouge{color:#ff8a7e}
+.bas .bt.ic{width:48px;padding:0}
+.feuille{position:fixed;inset:0;z-index:40;background:rgb(0 0 0/.45);display:flex;align-items:flex-end;justify-content:center}
+.feuille>div{background:var(--bg);color:var(--ink);width:min(560px,100%);border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));max-height:88%;overflow:auto;display:grid;gap:10px}
+.feuille h3{font-size:22px}
+.feuille p{margin:0}
+.feuille textarea{width:100%;min-height:180px;font:14px/1.4 ui-monospace,monospace;border:1.5px solid var(--trait);border-radius:10px;padding:10px;background:var(--pan);color:var(--ink)}
+.feuille input{font:16px inherit;min-height:48px;border:1.5px solid var(--trait);border-radius:12px;padding:0 12px;background:var(--bg);color:var(--ink);width:100%}
+.toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:#1c1407;color:#fff7e0;padding:10px 16px;border-radius:12px;z-index:50;font-size:15px;max-width:90%;display:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-retour" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-suiv" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-images" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="9" r="1.5"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-annul" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 010 12h-2" transform="translate(0 -6)"/></symbol>
+  <symbol id="i-aide" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .6-1.5 1.2-1.5 2.5M12 17v.5"/></symbol>
+  <symbol id="i-tourner" viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-3-6.2M20 4v5h-5"/></symbol>
+</svg>
+
+<header class="bande">
+  <button class="ib" id="retour" hidden aria-label="Retour"><svg class="i"><use href="#i-retour"/></svg></button>
+  <h1 id="titre">ApiMorpho<small>Sous-espèce de vos colonies par l'aile</small></h1>
+  <button class="ib" id="menuCol" hidden aria-label="Actions de la colonie"><svg class="i"><use href="#i-menu"/></svg></button>
+</header>
+
+<main id="vueAccueil">
+  <div id="etatMoteur" class="moteur" role="status"></div>
+  <div class="accueil">
+    <section class="intro">
+      <h2>Vos colonies</h2>
+      <p>Photographiez 10 à 20 ailes antérieures d'une colonie : les 19 points sont placés sur le téléphone, vous les vérifiez du doigt, et le verdict s'affiche. Rien n'est envoyé sur internet.</p>
+      <button class="bt plein" id="nouvelle"><svg class="i"><use href="#i-plus"/></svg>Nouvelle colonie</button>
+      <div class="liste" id="listeColonies"></div>
+      <p class="apropos" id="stockage"></p>
+    </section>
+    <aside class="conseils">
+      <h3>Bien photographier une aile</h3>
+      <ol>
+        <li>Une aile antérieure entière, à plat (sous une lame de verre si possible), sur un fond clair et uniforme.</li>
+        <li>Téléphone bien parallèle à l'aile : une photo prise de biais étire l'aile et fausse le verdict.</li>
+        <li>Photo nette et bien éclairée ; l'aile doit mesurer au moins 600 à 800 pixels de long (rapprochez-vous, une lentille macro aide).</li>
+        <li>Une aile par photo. Les planches de plusieurs ailes se découpent avec ApiMorpho sur PC.</li>
+      </ol>
+      <h3 style="margin-top:18px">Les 19 points</h3>
+      <img class="reperes-img" src="ressources/reperes.jpg" alt="Aile antérieure avec les 19 jonctions de nervures numérotées" loading="lazy">
+    </aside>
+  </div>
+  <p class="apropos">ApiMorpho 1.01, version téléphone (essai). Outil d'orientation, pas un test génétique : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera).<br>
+  Références : Nawrocka A., Kandemir İ., Fuchs S., Tofilski A. (2018), Apidologie 49:172–184, CC BY 4.0. Détection des points entraînée notamment sur Oleksa A. et al. (2023), GigaScience 12:giad019. Calcul : ONNX Runtime.<br>
+  © 2026 L'Abeille Namuroise — <a href="https://www.labeillenamuroise.be/">www.labeillenamuroise.be</a></p>
+</main>
+
+<main id="vueColonie" hidden>
+  <div class="colonie">
+    <section class="gauche">
+      <div class="verdict" id="verdict"></div>
+      <div class="rayon" id="rayon"><svg id="rayonSvg" role="group" aria-label="Une alvéole par aile"></svg></div>
+      <div class="parts" id="parts"></div>
+      <div class="verdict" id="verdictTexte"></div>
+      <div class="details" id="details"></div>
+    </section>
+    <section class="droite sec">
+      <h3 id="titreAiles">Ailes</h3>
+      <div class="ailes" id="ailes"></div>
+    </section>
+  </div>
+  <div class="actions">
+    <label class="bt plein" for="inPhoto"><svg class="i"><use href="#i-photo"/></svg>Photographier</label>
+    <label class="bt" for="inImport"><svg class="i"><use href="#i-images"/></svg>Importer</label>
+  </div>
+  <input type="file" id="inPhoto" accept="image/*" capture="environment" hidden>
+  <input type="file" id="inImport" accept="image/*" multiple hidden>
+</main>
+
+<div class="editeur" id="editeur" hidden>
+  <div class="haut">
+    <button class="ib" id="edFermer" aria-label="Fermer"><svg class="i"><use href="#i-retour"/></svg></button>
+    <h2 id="edTitre">Aile</h2>
+    <button class="ib" id="edPrec" aria-label="Aile précédente"><svg class="i"><use href="#i-retour"/></svg></button>
+    <button class="ib" id="edSuiv" aria-label="Aile suivante"><svg class="i"><use href="#i-suiv"/></svg></button>
+    <button class="ib" id="edMenu" aria-label="Autres actions"><svg class="i"><use href="#i-menu"/></svg></button>
+  </div>
+  <div class="zone" id="zone"><canvas id="toile"></canvas><canvas class="loupe" id="loupe" width="300" height="300"></canvas></div>
+  <div class="info" id="edInfo" aria-live="polite"></div>
+  <div class="bas" id="edBas"></div>
+</div>
+
+<div class="feuille" id="feuille" hidden><div id="feuilleCorps"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script type="module">
+import * as m from "./moteur.js";
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pousser = h => { try { if (location.hash !== h) history.pushState(null, "", h); } catch {} };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const MAX_COTE = 3000, VIGNETTE = 360, NON_UTILISE = 13;   // le point 14 ne sert ni au classement ni aux indices
+const NOMS = { mellifera: "mellifera", carnica: "carnica", ligustica: "ligustica", caucasia: "caucasia" };
+const COUL = { mellifera: "var(--mel)", carnica: "var(--car)", ligustica: "var(--lig)", caucasia: "var(--cau)" };
+const TEXTE_SUR = { mellifera: "#fff", carnica: "#fff", ligustica: "#1c1407", caucasia: "var(--cau-t)" };
+const INDICES = { CI: "Indice cubital", HI: "Indice hantel", DsA: "Transfert discoïdal" };
+
+let clf = null, cadrage = null, travailleur = null, nInf = 0, occupe = false;
+const attentes = new Map(), file = [], vignettes = new Map();
+const moteur = { statut: "chargement", message: "", recu: 0, total: 0 };
+const etat = { colonies: [], colId: null };
+
+// ---------------------------------------------------------------- stockage (IndexedDB, facultatif)
+const BD = (() => {
+  let db = null;
+  const ouvrir = () => new Promise(res => {
+    try {
+      const r = indexedDB.open("apimorpho", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("colonies", { keyPath: "id" });
+      r.onsuccess = () => { db = r.result; res(true); };
+      r.onerror = () => res(false);
+    } catch { res(false); }
+  });
+  const tx = (mode, f) => new Promise(res => {
+    try {
+      const t = db.transaction("colonies", mode), q = f(t.objectStore("colonies"));
+      t.oncomplete = () => res(q.result); t.onerror = t.onabort = () => res(null);
+    } catch { res(null); }
+  });
+  return { ouvrir, dispo: () => !!db, tout: () => db ? tx("readonly", s => s.getAll()) : Promise.resolve([]),
+           mettre: c => db ? tx("readwrite", s => s.put(c)) : null, supprimer: id => db ? tx("readwrite", s => s.delete(id)) : null };
+})();
+const CHAMPS = ["id", "nom", "taille", "w", "h", "image", "vignette", "statut", "points", "auto", "retournee", "largeur", "conf", "douteux", "ecartee", "raison"];
+const minuteurs = new Map();
+function sauver(col) {
+  clearTimeout(minuteurs.get(col.id));
+  minuteurs.set(col.id, setTimeout(() => {
+    const propre = { id: col.id, nom: col.nom, cree: col.cree, ailes: col.ailes.map(a => Object.fromEntries(CHAMPS.map(k => [k, a[k] ?? null]))) };
+    for (const a of propre.ailes) if (a.statut === "analyse") a.statut = "a_analyser";
+    BD.mettre(propre);
+  }, 300));
+}
+
+// ---------------------------------------------------------------- moteur
+function majMoteur() {
+  const el = $("etatMoteur");
+  el.classList.toggle("erreur", moteur.statut === "erreur");
+  if (moteur.statut === "pret") el.innerHTML = `<span class="pastille"></span><span>Détection des points prête, sur ce téléphone.</span>`;
+  else if (moteur.statut === "erreur") el.innerHTML = `<span>${esc(moteur.message)}</span>`;
+  else {
+    const p = moteur.total ? moteur.recu / moteur.total : 0;
+    el.innerHTML = `<span>${moteur.total ? `Préparation du moteur : ${(moteur.recu / 1e6).toFixed(0)} / ${(moteur.total / 1e6).toFixed(0)} Mo` : "Préparation du moteur…"}</span><span class="barre"><i style="width:${(100 * p).toFixed(0)}%"></i></span>`;
+  }
+}
+async function demarrerMoteur() {
+  try {
+    const [c, d] = await Promise.all(["modeles/classifieur.json", "modeles/cadrage.json"].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); })));
+    clf = new m.Classifieur(c); cadrage = d; rendre();
+  } catch (e) {
+    moteur.statut = "erreur"; moteur.message = "Les fichiers du classement sont introuvables : réinstallez l'application.";
+    majMoteur(); return;
+  }
+  if (window.__infererTest) { moteur.statut = "pret"; majMoteur(); traiterFile(); return; }
+  try {
+    travailleur = new Worker("travailleur.js");
+    travailleur.onmessage = ({ data }) => {
+      if (data.type === "progression") { moteur.recu = data.recu; moteur.total = data.total; majMoteur(); }
+      else if (data.type === "pret") { moteur.statut = "pret"; majMoteur(); traiterFile(); }
+      else if (data.type === "resultat") { const a = attentes.get(data.id); attentes.delete(data.id); a && a.res(data.y); }
+      else if (data.type === "erreur") {
+        const a = attentes.get(data.id);
+        if (a) { attentes.delete(data.id); a.rej(new Error(data.message)); }
+        else { moteur.statut = "erreur"; moteur.message = `La détection automatique n'a pas pu démarrer (${data.message}). Vous pouvez placer les points à la main.`; majMoteur(); rendre(); }
+      }
+    };
+    travailleur.onerror = e => { moteur.statut = "erreur"; moteur.message = `La détection automatique n'a pas pu démarrer (${e.message || "fil de calcul"}). Vous pouvez placer les points à la main.`; majMoteur(); };
+    travailleur.postMessage({ type: "init", ort: new URL("ort/", location.href).href, modeles: new URL("modeles/", location.href).href });
+  } catch (e) {
+    moteur.statut = "erreur"; moteur.message = `La détection automatique n'est pas disponible ici (${e.message}). Vous pouvez placer les points à la main.`;
+  }
+  majMoteur();
+}
+function inferer(x) {
+  if (window.__infererTest) return window.__infererTest(x);
+  return new Promise((res, rej) => { const id = ++nInf; attentes.set(id, { res, rej }); travailleur.postMessage({ type: "inferer", id, x }, [x.buffer]); });
+}
+
+// ---------------------------------------------------------------- photos
+function decoderImg(blob) {
+  return new Promise((res, rej) => { const u = URL.createObjectURL(blob), im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("photo illisible")); im.src = u; });
+}
+async function bitmap(blob) {
+  try { return await createImageBitmap(blob, { imageOrientation: "from-image" }); } catch { return decoderImg(blob); }
+}
+const versBlob = (cv, q) => new Promise(r => cv.toBlob(r, "image/jpeg", q));
+async function lirePhoto(blob, { fichiers = true, gris: avecGris = !fichiers } = {}) {
+  const bm = await bitmap(blob), W = bm.width || bm.naturalWidth, H = bm.height || bm.naturalHeight;
+  const f = Math.min(1, MAX_COTE / Math.max(W, H)), w = Math.round(W * f), h = Math.round(H * f);
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingQuality = "high"; ctx.drawImage(bm, 0, 0, w, h);
+  const gris = avecGris ? m.grisMin(ctx.getImageData(0, 0, w, h).data, w, h) : null;
+  if (!fichiers) return { w, h, gris };
+  const image = f < 1 ? await versBlob(cv, 0.9) : blob;
+  const fv = VIGNETTE / Math.max(w, h), v = document.createElement("canvas");
+  v.width = Math.round(w * fv); v.height = Math.round(h * fv);
+  v.getContext("2d").drawImage(cv, 0, 0, v.width, v.height);
+  return { w, h, gris, image, vignette: await versBlob(v, 0.8) };
+}
+function urlVignette(a) {
+  if (!a.vignette) return "";
+  if (!vignettes.has(a.id)) vignettes.set(a.id, URL.createObjectURL(a.vignette));
+  return vignettes.get(a.id);
+}
+async function ajouterPhotos(fichiers) {
+  const col = colonie();
+  if (!col || !fichiers.length) return;
+  let n = 0;
+  for (const f of fichiers) {
+    if (col.ailes.some(a => a.nom === f.name && a.taille === f.size && f.name !== "image.jpg")) { toast(`${f.name} est déjà dans la colonie`); continue; }
+    try {
+      const p = await lirePhoto(f);
+      const a = { id: uid(), nom: f.name || `photo-${col.ailes.length + 1}.jpg`, taille: f.size, w: p.w, h: p.h, image: p.image, vignette: p.vignette,
+                  statut: "a_analyser", points: null, ecartee: false, raison: "" };
+      col.ailes.push(a); file.push([col.id, a.id]); n++;
+      rendre();
+    } catch (e) { toast(`${f.name} : photo illisible`); }
+  }
+  if (n) { sauver(col); traiterFile(); }
+}
+async function traiterFile() {
+  if (occupe || moteur.statut !== "pret") return;
+  occupe = true;
+  while (file.length) {
+    const [cid, aid] = file[0], col = etat.colonies.find(c => c.id === cid), a = col && col.ailes.find(x => x.id === aid);
+    if (a) {
+      a.statut = "analyse"; a.progres = 0; rendre();
+      try {
+        const g = (await lirePhoto(a.image, { fichiers: false })).gris;
+        const r = await m.analyserPhoto(m.normaliser(g), cadrage, inferer, { progression: (i, n) => { a.progres = i / n; dessinerRayon(); } });
+        Object.assign(a, { points: r.points, auto: r.auto, retournee: r.retournee, largeur: r.largeur, conf: r.conf, douteux: r.douteux, statut: r.statut, ecartee: r.ecartee, raison: r.raison });
+      } catch (e) { a.statut = "a_analyser"; a.raison = "analyse impossible : " + e.message; }
+      delete a.progres; sauver(col); rendre();
+      if (ed.aile === a) { if (ed.manuel && !ed.manuel.pts.length && a.points) ed.manuel = null; vue(); }
+    }
+    file.shift();
+  }
+  occupe = false;
+}
+
+// ---------------------------------------------------------------- calculs par aile et par colonie
+const colonie = () => etat.colonies.find(c => c.id === etat.colId);
+const aVerifier = a => (a.douteux || []).filter((d, k) => d && k !== NON_UTILISE).length;
+function especeAile(a) {
+  if (!clf || !a.points || a.ecartee || ["a_analyser", "analyse", "non_trouvee"].includes(a.statut)) return null;
+  const p = clf.probasAiles([m.pointsAnalyse(a)])[0], k = p.indexOf(Math.max(...p));
+  return [clf.classes[k], p[k]];
+}
+function etatAile(a) {
+  if (a.statut === "analyse") return ["Analyse en cours…", ""];
+  if (a.statut === "a_analyser") return [a.raison || (moteur.statut === "erreur" ? "Points à placer à la main" : "En attente d'analyse"), a.raison ? "etat-rouge" : ""];
+  if (a.ecartee) return ["Écartée" + (a.raison ? " : " + a.raison : ""), "etat-rouge"];
+  if (a.statut === "non_trouvee") return ["Aile non trouvée", "etat-rouge"];
+  const n = aVerifier(a);
+  if (a.statut === "validee") return ["Points vérifiés", "etat-ok"];
+  if (a.statut === "corrigee" || a.statut === "manuel") return ["Points corrigés", "etat-ok"];
+  return n ? [`${n} point${n > 1 ? "s" : ""} à vérifier`, "etat-rouge"] : ["Points automatiques", ""];
+}
+function verdict(col) {
+  if (!clf) return null;
+  const v = m.verdictColonie(col.ailes, clf);
+  if (v) v.n_ecartees = col.ailes.filter(a => a.ecartee).length;
+  return v;
+}
+const f0 = x => Math.round(x).toString(), f2 = x => x.toFixed(2).replace(".", ",");
+function situer(val, cle) {
+  const R = m.REFERENCES, dedans = Object.keys(R).filter(s => R[s][cle][2] <= val && val <= R[s][cle][3]);
+  if (dedans.length) return "dans la plage " + dedans.join(", ");
+  const dessous = Object.keys(R).filter(s => R[s][cle][2] > val).sort((a, b) => R[a][cle][2] - R[b][cle][2]);
+  const dessus = Object.keys(R).filter(s => R[s][cle][3] < val).sort((a, b) => R[b][cle][3] - R[a][cle][3]);
+  if (!dessus.length) return "sous la plage " + dessous[0];
+  if (!dessous.length) return "au-dessus de la plage " + dessus[0];
+  return `entre ${dessus[0]} et ${dessous[0]}`;
+}
+function lignesDetails(v) {
+  const L = [`${v.n_ailes} aile${v.n_ailes > 1 ? "s" : ""} utilisée${v.n_ailes > 1 ? "s" : ""}, ${v.n_ecartees} écartée${v.n_ecartees > 1 ? "s" : ""}`,
+             `Sous-espèce la plus proche : ${v.prediction} — distance ${f0(v.distance)} (typique ≤ ${f0(v.seuil)}, à confirmer ≤ ${f0(v.limite)})`];
+  if ("distance_corrigee" in v) L.push(`Distance corrigée de l'étirement : ${f0(v.distance_corrigee)} (typique ≤ ${f0(v.seuil_corrige)})`);
+  L.push("Probabilités moyennes : " + Object.entries(v.probas).sort((a, b) => b[1] - a[1]).map(([k, p]) => `${k} ${f2(p)}`).join(", "));
+  return L;
+}
+
+// ---------------------------------------------------------------- affichage
+function rendre() {
+  const col = colonie();
+  $("vueAccueil").hidden = !!col; $("vueColonie").hidden = !col;
+  $("retour").hidden = !col; $("menuCol").hidden = !col;
+  if (!col) {
+    $("titre").innerHTML = `ApiMorpho<small>Sous-espèce de vos colonies par l'aile</small>`;
+    rendreAccueil();
+  } else {
+    $("titre").innerHTML = `${esc(col.nom)}<small>${col.ailes.length} photo${col.ailes.length > 1 ? "s" : ""} · ${new Date(col.cree).toLocaleDateString("fr-BE")}</small>`;
+    rendreColonie(col);
+  }
+}
+function rendreAccueil() {
+  const L = [...etat.colonies].sort((a, b) => b.cree - a.cree);
+  $("listeColonies").innerHTML = L.length ? L.map(c => {
+    const v = verdict(c), coul = v ? m.couleurVerdict(v.niveau, v.prediction) : "var(--trait)";
+    return `<button class="carte" data-col="${esc(c.id)}"><svg class="mini" viewBox="0 0 64 56" aria-hidden="true"><path d="M32 2 58 16v24L32 54 6 40V16z" fill="${coul}"/></svg>
+      <b>${esc(c.nom)}</b><span>${v ? esc(v.titre) : "Pas encore de verdict"} · ${c.ailes.length} photo${c.ailes.length > 1 ? "s" : ""}</span></button>`;
+  }).join("") : `<div class="vide">Aucune colonie pour l'instant. Créez-en une, puis photographiez ses ailes.</div>`;
+  $("stockage").textContent = BD.dispo() ? "Les colonies restent sur ce téléphone, dans ce navigateur. Copiez les résultats (menu ⋯ d'une colonie) pour les garder ailleurs."
+                                         : "Ce navigateur ne garde pas les données : copiez les résultats avant de fermer la page.";
+}
+function rendreColonie(col) {
+  const v = verdict(col);
+  let h, h2 = "";
+  if (!v) {
+    h = `<h2>${col.ailes.length ? "Analyse en cours" : "Ajoutez les photos d'ailes"}</h2><p class="explic">${col.ailes.length ? "Le verdict apparaît dès qu'une aile est analysée ; il devient fiable à partir de 10 ailes." : "Photographiez ou importez 10 à 20 ailes antérieures de cette colonie, une aile par photo."}</p>`;
+  } else {
+    const coul = m.couleurVerdict(v.niveau, v.prediction);
+    h = `<h2>${esc(v.titre)}</h2><span class="puce" style="background:${coul}">${esc(v.verdict[0].toUpperCase() + v.verdict.slice(1))}</span>`;
+    h2 = `<p class="explic" style="margin-top:12px">${esc(m.EXPLICATIONS[v.niveau])}${v.niveau !== "hybride" && v.prediction === "mellifera" && v.lignees.C > 0 && ["typique", "proche", "probable"].includes(v.niveau) ? ` Ailes de type carnica / ligustica : ${f0(100 * v.lignees.C)} %.` : ""}</p>
+      ${v.avertissement ? `<p class="alerte">Moins de 10 ailes : verdict peu sûr, analysez-en 10 à 20.</p>` : ""}
+      ${v.photos_etirees ? `<p class="alerte">Ailes plus étirées que 95 % des colonies de référence (${v.etirement.toFixed(3).replace(".", ",")} pour ≤ ${v.seuil_etirement.toFixed(3).replace(".", ",")}) : photos peut-être prises de biais. Reprenez-les bien à plat, téléphone parallèle à l'aile.</p>` : ""}`;
+  }
+  $("verdict").innerHTML = h; $("verdictTexte").innerHTML = h2;
+  const comptes = {};
+  col.ailes.forEach(a => { const e = especeAile(a); if (e) comptes[e[0]] = (comptes[e[0]] || 0) + 1; });
+  const tot = Object.values(comptes).reduce((s, x) => s + x, 0);
+  $("parts").innerHTML = Object.entries(comptes).sort((a, b) => b[1] - a[1]).map(([s, n]) =>
+    `<div class="part"><span>${esc(NOMS[s] || s)}</span><span class="jauge"><i style="width:${(100 * n / tot).toFixed(1)}%;background:${COUL[s] || "var(--doux)"}"></i></span><em>${n} · ${f0(100 * n / tot)} %</em></div>`).join("");
+  let d = "";
+  if (v) {
+    d += lignesDetails(v).map(l => `<p>${esc(l)}</p>`).join("");
+    const r = v.indices;
+    if (r) d += `<table class="tab"><thead><tr><th>Indice (${r.n} ailes)</th><th>Colonie</th><th>Situation</th></tr></thead><tbody>${["CI", "HI", "DsA"].map(k =>
+      `<tr><td>${INDICES[k]}</td><td class="n">${k === "DsA" && r[k].moyenne > 0 ? "+" : ""}${f2(r[k].moyenne)} ± ${f2(r[k].ecart_type)}</td><td>${esc(situer(r[k].moyenne, k))}</td></tr>`).join("")}</tbody></table>
+      <p style="margin-top:8px">DsA négatif : ${f0(r.DsA_negatif)} % des ailes. Standard mellifera (CI 1 à 2,1, DsA −10 à 0°, HI 0,7 à 0,923) : ${r.conformes} aile${r.conformes > 1 ? "s" : ""} conforme${r.conformes > 1 ? "s" : ""} sur ${r.n} (${f0(r.conformes_pct)} %).</p>
+      <p>${r.compatibles.length ? "Les trois indices sont compatibles avec : " + esc(r.compatibles.join(", ")) + "." : "Aucune sous-espèce de référence n'a ses trois indices dans les plages de la colonie."}</p>`;
+  }
+  $("details").innerHTML = d; $("details").hidden = !d;
+  $("titreAiles").textContent = col.ailes.length ? `Ailes (${col.ailes.length})` : "Ailes";
+  $("ailes").innerHTML = col.ailes.length ? col.ailes.map((a, i) => {
+    const [t, c] = etatAile(a), e = especeAile(a);
+    return `<button class="aile${a.ecartee ? " ecartee" : ""}" data-i="${i}"><img src="${urlVignette(a)}" alt=""><span class="num">${i + 1}</span>
+      <div><b>${e ? esc(e[0]) : "—"}</b><span class="${c}">${esc(t)}</span></div></button>`;
+  }).join("") : `<div class="vide">Pas encore de photo. Utilisez « Photographier » ou « Importer » en bas de l'écran.</div>`;
+  dessinerRayon();
+}
+function dessinerRayon() {
+  const col = colonie(), s = $("rayonSvg");
+  if (!col || $("vueColonie").hidden) return;
+  const W = s.clientWidth || 340, n = Math.max(col.ailes.length, 10);
+  const cols = Math.max(5, Math.min(10, Math.floor(W / 54))), r = Math.min(32, (W - 6) / ((cols + 0.5) * Math.sqrt(3)));
+  const lw = Math.sqrt(3) * r, rows = Math.ceil(n / cols), H = Math.round((rows - 1) * 1.5 * r + 2 * r + 6);
+  s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.setAttribute("height", H);
+  const hex = (cx, cy, rr = r) => "M" + [0, 1, 2, 3, 4, 5].map(k => { const t = Math.PI / 180 * (60 * k - 90); return `${(cx + rr * Math.cos(t)).toFixed(1)},${(cy + rr * Math.sin(t)).toFixed(1)}`; }).join("L") + "Z";
+  let out = "";
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / cols), c = i % cols, cx = 3 + lw / 2 + c * lw + (row % 2 ? lw / 2 : 0), cy = 3 + r + row * 1.5 * r, d = hex(cx, cy), a = col.ailes[i];
+    if (!a) { out += `<path d="${hex(cx, cy, 0.88 * r)}" fill="none" stroke="var(--trait)" stroke-width="1.5" stroke-dasharray="4 4"/>`; continue; }
+    const e = especeAile(a), lab = `Aile ${i + 1}${e ? ", " + e[0] : ""}`;
+    let fond = `<path d="${d}" fill="${a.ecartee || a.statut === "non_trouvee" ? "none" : e ? COUL[e[0]] : "var(--cire)"}" stroke="${a.ecartee || a.statut === "non_trouvee" ? "var(--rouge)" : "var(--bord-cel)"}" stroke-width="2.5"${a.ecartee || a.statut === "non_trouvee" ? ' stroke-dasharray="5 4"' : ""}/>`;
+    if (a.statut === "analyse" || a.statut === "a_analyser") {
+      const p = a.progres || 0;
+      fond += `<clipPath id="cl${i}"><path d="${d}"/></clipPath><rect class="niveau" clip-path="url(#cl${i})" x="${cx - r}" y="${cy + r - 2 * r * p}" width="${2 * r}" height="${2 * r * p}" fill="var(--miel)"/>`;
+    }
+    const txt = e ? TEXTE_SUR[e[0]] : "var(--ink)";
+    const point = aVerifier(a) && !a.ecartee && !["validee", "corrigee", "manuel"].includes(a.statut) ? `<circle cx="${cx + 0.62 * r}" cy="${cy - 0.62 * r}" r="5.5" fill="var(--rouge)" stroke="var(--bg)" stroke-width="2"/>` : "";
+    out += `<g class="cel" data-i="${i}" role="button" tabindex="0" aria-label="${esc(lab)}">${fond}<text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="${txt}">${i + 1}</text>${point}</g>`;
+  }
+  s.innerHTML = out;
+}
+const roRayon = new ResizeObserver(() => dessinerRayon());
+roRayon.observe($("rayon"));
+
+function toast(t) {
+  const el = $("toast"); el.textContent = t; el.style.display = "block";
+  clearTimeout(toast.m); toast.m = setTimeout(() => { el.style.display = "none"; }, 3200);
+}
+function feuille(html, lier) {
+  $("feuilleCorps").innerHTML = html; $("feuille").hidden = false;
+  lier && lier($("feuilleCorps"));
+}
+const fermerFeuille = () => { $("feuille").hidden = true; };
+$("feuille").addEventListener("click", e => { if (e.target === $("feuille") || e.target.closest("[data-fermer]")) fermerFeuille(); });
+function copier(texte, titre) {
+  const montrer = () => feuille(`<h3>${esc(titre)}</h3><p>Sélectionnez le texte et copiez-le :</p><textarea readonly id="txtCopie">${esc(texte)}</textarea><button class="bt" data-fermer>Fermer</button>`, c => { const t = c.querySelector("textarea"); t.focus(); t.select(); });
+  try { navigator.clipboard.writeText(texte).then(() => toast("Copié : collez-le dans un courriel ou une note."), montrer); } catch { montrer(); }
+}
+
+// ---------------------------------------------------------------- textes exportés
+function resume(col) {
+  const v = verdict(col), L = [`ApiMorpho — colonie « ${col.nom} » (${new Date(col.cree).toLocaleDateString("fr-BE")})`];
+  if (!v) L.push("Pas encore de verdict.");
+  else {
+    L.push(v.titre, v.explication);
+    if (v.avertissement) L.push("Attention : moins de 10 ailes, verdict peu sûr.");
+    L.push(...lignesDetails(v), "Ailes : " + m.pourcentages(v.votes).map(([s, p]) => `${s} ${f0(p)} % (${v.votes[s]})`).join(", "));
+    const r = v.indices;
+    if (r) L.push(`Indices classiques (${r.n} ailes) :`, ...["CI", "HI", "DsA"].map(k => `  ${INDICES[k]} : ${k === "DsA" && r[k].moyenne > 0 ? "+" : ""}${f2(r[k].moyenne)} ± ${f2(r[k].ecart_type)} — ${situer(r[k].moyenne, k)}`),
+      `  DsA négatif : ${f0(r.DsA_negatif)} % des ailes ; standard mellifera : ${r.conformes} sur ${r.n} (${f0(r.conformes_pct)} %)`);
+  }
+  L.push("", "Par aile :", ...col.ailes.map((a, i) => { const e = especeAile(a); return `  ${i + 1}. ${a.nom} — ${e ? `${e[0]} ${f0(100 * e[1])} %` : etatAile(a)[0]}`; }));
+  L.push("", "Analyse faite sur téléphone avec ApiMorpho 1.01 (outil d'orientation, pas un test génétique).");
+  return L.join("\n");
+}
+function csvPoints(col) {
+  const tete = ["fichier", "dans_erreur", "statut", "ecartee", "raison", "retournee", "largeur", "points_a_verifier", "sous_espece", "proba"];
+  for (let k = 1; k <= 19; k++) tete.push("x" + k, "y" + k);
+  for (let k = 1; k <= 19; k++) tete.push("auto_x" + k, "auto_y" + k);
+  const L = [tete.join(";")];
+  for (const a of col.ailes) {
+    if (!a.points) continue;
+    const e = especeAile(a) || ["", 0], st = a.statut === "manuel" ? "corrigee" : a.statut;
+    L.push([a.nom.replace(/;/g, ","), a.statut === "non_trouvee" ? 1 : 0, st, a.ecartee ? 1 : 0, (a.raison || "").replace(/;/g, ","), a.retournee ? 1 : 0, a.largeur ?? a.w,
+            (a.douteux || []).map((d, k) => d ? k + 1 : 0).filter(Boolean).join(","), e[0], e[1].toFixed(3),
+            ...a.points.flat().map(v => v.toFixed(2)), ...(a.auto || a.points).flat().map(v => v.toFixed(2))].join(";"));
+  }
+  return L.join("\n");
+}
+
+// ---------------------------------------------------------------- éditeur de points
+let etiquettes = false;
+const ed = { idx: 0, aile: null, bm: null, V: null, vw: 0, vh: 0, z: 1, px: 0, py: 0, sel: -1, ptrs: new Map(), geste: null, manuel: null, annul: [] };
+const toile = $("toile"), loupe = $("loupe"), zone = $("zone");
+async function ouvrirAile(i, rafraichir = false) {
+  const col = colonie();
+  if (!col || !col.ailes[i]) return;
+  const nouvelle = ed.aile !== col.ailes[i];
+  ed.idx = i; ed.aile = col.ailes[i];
+  if (nouvelle) { ed.sel = -1; ed.annul = []; ed.manuel = null; ed.z = 1; ed.px = ed.py = 0; ed.bm = null; }
+  $("editeur").hidden = false;
+  pousser("#aile");
+  if (!ed.aile.points && !ed.manuel) ed.manuel = { pts: [], rot: ed.aile.h > ed.aile.w ? 1 : 0, mir: false };
+  if (nouvelle || !ed.bm) { const a = ed.aile; ed.bm = null; majEditeur(); const bm = await bitmap(a.image); if (ed.aile === a) { ed.bm = bm; vue(); } }
+  else { vue(); }
+}
+function vue() {
+  const a = ed.aile;
+  if (ed.manuel || !a.points) {
+    const M = ed.manuel || { rot: 0, mir: false }, w = a.w, h = a.h;
+    const R = [[[1, 0, 0], [0, 1, 0]], [[0, -1, h - 1], [1, 0, 0]], [[-1, 0, w - 1], [0, -1, h - 1]], [[0, 1, 0], [-1, 0, w - 1]]][M.rot];
+    ed.vw = M.rot % 2 ? h : w; ed.vh = M.rot % 2 ? w : h;
+    ed.V = M.mir ? m.composer([[-1, 0, ed.vw - 1], [0, 1, 0]], R) : R;
+  } else {
+    const t = m.transformationVue({ points: a.points, retournee: a.retournee, largeur: a.largeur || a.w }, cadrage);
+    ed.V = t.V; ed.vw = t.W; ed.vh = t.H;
+  }
+  majEditeur();
+}
+function transfo() {
+  const cw = zone.clientWidth, ch = zone.clientHeight, pad = 14;
+  const s = Math.min((cw - 2 * pad) / ed.vw, (ch - 2 * pad) / ed.vh), ox = (cw - s * ed.vw) / 2, oy = (ch - s * ed.vh) / 2;
+  const S = [[s, 0, ox], [0, s, oy]], Z = [[ed.z, 0, cw / 2 * (1 - ed.z) + ed.px], [0, ed.z, ch / 2 * (1 - ed.z) + ed.py]];
+  return m.composer(Z, m.composer(S, ed.V));
+}
+function pointsCourants() { return ed.manuel ? ed.manuel.pts : (ed.aile.points || []); }
+function dessiner() {
+  const a = ed.aile, dpr = window.devicePixelRatio || 1, cw = zone.clientWidth, ch = zone.clientHeight;
+  if (toile.width !== Math.round(cw * dpr) || toile.height !== Math.round(ch * dpr)) { toile.width = Math.round(cw * dpr); toile.height = Math.round(ch * dpr); }
+  const c = toile.getContext("2d");
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#0f0d0a"; c.fillRect(0, 0, toile.width, toile.height);
+  if (!a || !ed.bm || !ed.V) return;
+  const T = transfo();
+  c.setTransform(dpr * T[0][0], dpr * T[1][0], dpr * T[0][1], dpr * T[1][1], dpr * T[0][2], dpr * T[1][2]);
+  c.imageSmoothingQuality = "high"; c.drawImage(ed.bm, 0, 0);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const P = m.appliquer(T, pointsCourants());
+  if (ed.sel >= 0 && !ed.manuel && a.points) {
+    const M = m.similitude(cadrage.forme_moyenne, m.pointsAnalyse({ points: a.points, retournee: a.retournee, largeur: a.largeur || a.w }));
+    let g = m.appliquer(M, cadrage.forme_moyenne)[ed.sel];
+    if (a.retournee) g = [(a.largeur || a.w) - 1 - g[0], g[1]];
+    const [gx, gy] = m.appliquer(T, [g])[0];
+    c.setLineDash([4, 4]); c.strokeStyle = "rgba(245,179,1,.8)"; c.lineWidth = 1.5; c.beginPath(); c.arc(gx, gy, 14, 0, 7); c.stroke(); c.setLineDash([]);
+  }
+  P.forEach(([x, y], k) => pastille(c, x, y, k, 1));
+}
+function pastille(c, x, y, k, f) {
+  const a = ed.aile, douteux = !ed.manuel && k !== NON_UTILISE && a.douteux && a.douteux[k] && !["validee", "corrigee", "manuel"].includes(a.statut), sel = k === ed.sel;
+  const r = (sel ? 8 : 5.5) * f;
+  c.beginPath(); c.arc(x, y, r, 0, 7);
+  c.fillStyle = douteux ? "#e2362b" : sel ? "#ffffff" : "#f5b301"; c.fill();
+  c.lineWidth = 2 * f; c.strokeStyle = sel ? "#f5b301" : "#1c1407"; c.stroke();
+  if (!(sel || douteux || ed.manuel || ed.z >= 1.8 || etiquettes)) return;
+  c.font = `700 ${13 * f}px "Atkinson Hyperlegible",sans-serif`; c.lineWidth = 4 * f; c.strokeStyle = "#0f0d0a"; c.fillStyle = "#fff";
+  c.strokeText(String(k + 1), x + r + 2, y - r - 1); c.fillText(String(k + 1), x + r + 2, y - r - 1);
+}
+function dessinerLoupe(q) {
+  if (!q) { loupe.style.display = "none"; return; }
+  const T = transfo(), [qx, qy] = m.appliquer(T, [q])[0], g = 3, L = 75;
+  loupe.style.display = "block";
+  loupe.style.left = qx > zone.clientWidth / 2 ? "10px" : ""; loupe.style.right = qx > zone.clientWidth / 2 ? "" : "10px";
+  const c = loupe.getContext("2d"), k = loupe.width / 150;
+  const U = m.composer([[g * k, 0, (L - g * qx) * k], [0, g * k, (L - g * qy) * k]], T);
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#0f0d0a"; c.fillRect(0, 0, loupe.width, loupe.height);
+  c.setTransform(U[0][0], U[1][0], U[0][1], U[1][1], U[0][2], U[1][2]); c.drawImage(ed.bm, 0, 0);
+  c.setTransform(k, 0, 0, k, 0, 0);
+  c.strokeStyle = "rgba(255,255,255,.85)"; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(L - 18, L); c.lineTo(L - 5, L); c.moveTo(L + 5, L); c.lineTo(L + 18, L); c.moveTo(L, L - 18); c.lineTo(L, L - 5); c.moveTo(L, L + 5); c.lineTo(L, L + 18); c.stroke();
+}
+function majEditeur() {
+  const col = colonie(), a = ed.aile;
+  if (!col || !a) return;
+  $("edTitre").innerHTML = `Aile ${ed.idx + 1} / ${col.ailes.length}<small>${esc(a.nom)}</small>`;
+  $("edPrec").disabled = ed.idx === 0; $("edSuiv").disabled = ed.idx === col.ailes.length - 1;
+  let info, bas;
+  if (ed.manuel) {
+    const k = ed.manuel.pts.length;
+    info = k < 19 ? `Touchez la jonction <b>${k + 1}</b> sur 19 (voir « Repères »). Pincez pour zoomer.` : "Les 19 points sont placés.";
+    bas = `<button class="bt ic" data-a="tourner" aria-label="Tourner d'un quart de tour" title="Tourner"><svg class="i"><use href="#i-tourner"/></svg></button><button class="bt" data-a="miroir">Miroir</button>
+      <button class="bt ic" data-a="retirer" aria-label="Retirer le dernier point" title="Retirer le dernier point" ${k ? "" : "disabled"}><svg class="i"><use href="#i-annul"/></svg></button><button class="bt ic" data-a="reperes" aria-label="Repères des 19 points" title="Repères"><svg class="i"><use href="#i-aide"/></svg></button>
+      ${a.points ? `<button class="bt" data-a="quitterManuel">Abandonner</button>` : `<button class="bt rouge" data-a="ecarter">${a.ecartee ? "Réintégrer" : "Écarter"}</button>`}`;
+    if (!a.points && a.statut === "non_trouvee") info = "Aile non trouvée automatiquement. " + info;
+    if (!a.points && a.statut === "analyse") info = "Analyse en cours… vous pouvez aussi placer les points vous-même.";
+  } else {
+    const n = aVerifier(a), [t] = etatAile(a);
+    info = ed.sel >= 0 ? `Point <b>${ed.sel + 1}</b> : faites glisser le doigt n'importe où, le point suit. Le cercle pointillé montre sa place habituelle.`
+         : a.ecartee ? `Aile écartée${a.raison ? " : " + esc(a.raison) : ""}.`
+         : n && !["validee", "corrigee"].includes(a.statut) ? `${t} (en rouge) : touchez un point puis glissez-le sur la bonne jonction.` : `${esc(t)}. Touchez un point pour le déplacer ; pincez pour zoomer${zone.clientHeight > 1.4 * zone.clientWidth ? " (ou tournez le téléphone)" : ""}.`;
+    bas = `<button class="bt ic" data-a="annuler" aria-label="Annuler" title="Annuler" ${ed.annul.length ? "" : "disabled"}><svg class="i"><use href="#i-annul"/></svg></button>
+      <button class="bt ic" data-a="reperes" aria-label="Repères des 19 points" title="Repères"><svg class="i"><use href="#i-aide"/></svg></button>
+      <button class="bt ic" data-a="numeros" aria-label="Afficher tous les numéros" aria-pressed="${etiquettes}" title="Numéros" style="${etiquettes ? "border-color:#f5b301" : ""}">1-19</button>
+      <button class="bt rouge" data-a="ecarter">${a.ecartee ? "Réintégrer" : "Écarter"}</button>
+      <button class="bt plein" data-a="valider" ${a.ecartee ? "disabled" : ""}><svg class="i"><use href="#i-ok"/></svg>Points bons</button>`;
+  }
+  $("edInfo").innerHTML = info; $("edBas").innerHTML = bas;
+  dessiner();
+}
+function fermerEditeur(depuisHistorique) {
+  $("editeur").hidden = true; ed.aile = null; ed.bm = null; loupe.style.display = "none";
+  if (!depuisHistorique && location.hash === "#aile") history.back();
+  rendre();
+}
+function modifier(f) {
+  const a = ed.aile, col = colonie();
+  ed.annul.push(JSON.stringify({ points: a.points, statut: a.statut, douteux: a.douteux, ecartee: a.ecartee, raison: a.raison, retournee: a.retournee }));
+  if (ed.annul.length > 50) ed.annul.shift();
+  f(a); sauver(col); majEditeur();
+}
+function suivanteAVerifier() {
+  const col = colonie();
+  for (let j = 1; j <= col.ailes.length; j++) {
+    const i = (ed.idx + j) % col.ailes.length, a = col.ailes[i];
+    if (!a.ecartee && (!a.points || (aVerifier(a) && a.statut === "auto"))) return i;
+  }
+  return ed.idx < col.ailes.length - 1 ? ed.idx + 1 : -1;
+}
+function finirManuel() {
+  const a = ed.aile, pts = ed.manuel.pts;
+  modifier(a => {
+    const mir = m.enMiroir(pts, a.w, cadrage.forme_moyenne);
+    Object.assign(a, { points: pts.map(p => p.slice()), auto: a.auto || pts.map(p => p.slice()), retournee: mir === null ? !!a.retournee : mir, largeur: a.w,
+                       douteux: pts.map(() => false), statut: "manuel", ecartee: false, raison: "" });
+  });
+  ed.manuel = null; ed.sel = -1; ed.z = 1; ed.px = ed.py = 0; vue(); toast("Points placés. Vérifiez-les dans la vue alignée.");
+}
+$("edBas").addEventListener("click", e => {
+  const b = e.target.closest("[data-a]");
+  if (!b || !ed.aile) return;
+  const act = b.dataset.a, a = ed.aile;
+  if (act === "reperes") feuille(`<h3>Repères des 19 points</h3><img class="reperes-img" src="ressources/reperes.jpg" alt="Les 19 jonctions numérotées"><p>1 et 2 : deux jonctions très proches au milieu de l'aile. 7 et 14 : sur la grosse nervure du bord d'attaque. 16, 17, 18 : vers la base. 19 : au bout de la cellule marginale, côté pointe. La pointe de l'aile est à gauche.</p><button class="bt" data-fermer>Fermer</button>`);
+  else if (act === "annuler" && ed.annul.length) { Object.assign(a, JSON.parse(ed.annul.pop())); sauver(colonie()); vue(); }
+  else if (act === "numeros") { etiquettes = !etiquettes; majEditeur(); }
+  else if (act === "ecarter") modifier(a => { a.ecartee = !a.ecartee; a.raison = a.ecartee ? "écartée à la main" : ""; });
+  else if (act === "valider") { modifier(a => { a.statut = a.statut === "auto" ? "validee" : a.statut; a.douteux = (a.douteux || []).map(() => false); }); const j = suivanteAVerifier(); if (j >= 0 && j !== ed.idx) ouvrirAile(j); else toast("Toutes les ailes sont vérifiées."); }
+  else if (act === "tourner") { ed.manuel.rot = (ed.manuel.rot + 1) % 4; ed.z = 1; ed.px = ed.py = 0; vue(); }
+  else if (act === "miroir") { ed.manuel.mir = !ed.manuel.mir; vue(); }
+  else if (act === "retirer") { ed.manuel.pts.pop(); majEditeur(); }
+  else if (act === "quitterManuel") { ed.manuel = null; vue(); }
+});
+$("edMenu").addEventListener("click", () => {
+  const a = ed.aile;
+  if (!a) return;
+  feuille(`<h3>Aile ${ed.idx + 1}</h3>
+    <button class="bt" data-m="manuel">Placer les 19 points à la main</button>
+    ${a.auto && a.points ? `<button class="bt" data-m="auto">Remettre les points automatiques</button>` : ""}
+    ${moteur.statut === "pret" ? `<button class="bt" data-m="relancer">Relancer la détection automatique</button>` : ""}
+    <button class="bt rouge" data-m="supprimer">Supprimer cette photo</button><button class="bt" data-fermer>Fermer</button>`, c => c.addEventListener("click", e => {
+    const b = e.target.closest("[data-m]");
+    if (!b) return;
+    const act = b.dataset.m;
+    fermerFeuille();
+    if (act === "manuel") { ed.manuel = { pts: [], rot: 0, mir: false }; ed.sel = -1; vue(); }
+    else if (act === "auto") modifier(a => { a.points = a.auto.map(p => p.slice()); a.statut = "auto"; ed.manuel = null; vue(); });
+    else if (act === "relancer") { a.statut = "a_analyser"; file.push([etat.colId, a.id]); traiterFile(); majEditeur(); toast("Détection relancée."); }
+    else if (act === "supprimer") feuille(`<h3>Supprimer la photo ${ed.idx + 1} ?</h3><p>${esc(a.nom)} sera retirée de la colonie.</p><button class="bt rouge" data-ok>Supprimer</button><button class="bt" data-fermer>Annuler</button>`, c2 => c2.querySelector("[data-ok]").addEventListener("click", () => {
+      const col = colonie(); col.ailes.splice(ed.idx, 1); sauver(col); fermerFeuille();
+      if (col.ailes.length) { ed.aile = null; ouvrirAile(Math.min(ed.idx, col.ailes.length - 1)); } else fermerEditeur();
+    }));
+  }));
+});
+$("edFermer").addEventListener("click", () => fermerEditeur());
+$("edPrec").addEventListener("click", () => ed.idx > 0 && ouvrirAile(ed.idx - 1));
+$("edSuiv").addEventListener("click", () => { const col = colonie(); if (col && ed.idx < col.ailes.length - 1) ouvrirAile(ed.idx + 1); });
+const posCanvas = e => { const r = zone.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+zone.addEventListener("pointerdown", e => {
+  if (!ed.aile || !ed.V) return;
+  zone.setPointerCapture(e.pointerId);
+  const p = posCanvas(e); ed.ptrs.set(e.pointerId, p);
+  if (ed.ptrs.size === 2) {
+    const [a, b] = [...ed.ptrs.values()];
+    ed.geste = { type: "pince", d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z0: ed.z, px0: ed.px, py0: ed.py, m0: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+    dessinerLoupe(null); return;
+  }
+  const T = transfo(), P = m.appliquer(T, pointsCourants());
+  let k = -1, best = 34;
+  P.forEach(([x, y], i) => { const d = Math.hypot(x - p[0], y - p[1]); if (d < best) { best = d; k = i; } });
+  const loin = k < 0 && ed.sel >= 0 && !ed.manuel;
+  if (loin) k = ed.sel;                                          // point déjà choisi : on peut le guider de loin
+  if (k >= 0 && !ed.manuel) { ed.sel = k; ed.geste = { type: "point", k, p0: p, q0: P[k], bouge: false, loin }; if (!loin) dessinerLoupe(pointsCourants()[k]); majEditeur(); }
+  else ed.geste = { type: ed.manuel && ed.manuel.pts.length < 19 ? "pose" : "glisse", p0: p, px0: ed.px, py0: ed.py, bouge: false };
+});
+zone.addEventListener("pointermove", e => {
+  if (!ed.ptrs.has(e.pointerId) || !ed.geste) return;
+  const p = posCanvas(e); ed.ptrs.set(e.pointerId, p);
+  const g = ed.geste;
+  if (g.type === "pince" && ed.ptrs.size >= 2) {
+    const [a, b] = [...ed.ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const z = Math.min(10, Math.max(1, g.z0 * d / g.d0)), cw = zone.clientWidth / 2, ch = zone.clientHeight / 2;
+    ed.px = mid[0] - cw - (z / g.z0) * (g.m0[0] - cw - g.px0); ed.py = mid[1] - ch - (z / g.z0) * (g.m0[1] - ch - g.py0); ed.z = z;
+    dessiner(); return;
+  }
+  const dx = p[0] - g.p0[0], dy = p[1] - g.p0[1];
+  if (Math.hypot(dx, dy) > 6) g.bouge = true;
+  if (g.type === "point" && g.bouge) {
+    const T = transfo(), q = m.appliquer(m.inverser(T), [[g.q0[0] + dx, g.q0[1] + dy]])[0], a = ed.aile;
+    if (!g.sauve) { ed.annul.push(JSON.stringify({ points: a.points, statut: a.statut, douteux: a.douteux, ecartee: a.ecartee, raison: a.raison, retournee: a.retournee })); g.sauve = true; }
+    a.points = a.points.map((v, i) => i === g.k ? [Math.max(0, Math.min(a.w - 1, q[0])), Math.max(0, Math.min(a.h - 1, q[1]))] : v);
+    dessiner(); dessinerLoupe(a.points[g.k]);
+  } else if ((g.type === "glisse" || g.type === "pose") && g.bouge && ed.z > 1) { ed.px = g.px0 + dx; ed.py = g.py0 + dy; dessiner(); }
+});
+function finGeste(e) {
+  if (!ed.ptrs.has(e.pointerId)) return;
+  ed.ptrs.delete(e.pointerId);
+  const g = ed.geste;
+  if (ed.ptrs.size) { if (g && g.type === "pince") ed.geste = null; return; }
+  ed.geste = null; dessinerLoupe(null);
+  if (!g) return;
+  if (g.type === "point" && g.bouge) {
+    const a = ed.aile;
+    if (a.douteux) a.douteux = a.douteux.map((d, i) => i === g.k ? false : d);
+    if (a.statut === "auto" || a.statut === "validee") a.statut = "corrigee";
+    const mir = m.enMiroir(a.points, a.largeur || a.w, cadrage.forme_moyenne);
+    if (mir !== null) a.retournee = mir;
+    sauver(colonie()); majEditeur();
+  } else if (g.type === "pose" && !g.bouge) {
+    const q = m.appliquer(m.inverser(transfo()), [g.p0])[0];
+    ed.manuel.pts.push([Math.max(0, Math.min(ed.aile.w - 1, q[0])), Math.max(0, Math.min(ed.aile.h - 1, q[1]))]);
+    if (ed.manuel.pts.length === 19) finirManuel(); else majEditeur();
+  } else if (g.type === "point" && !g.bouge && g.loin) { ed.sel = -1; majEditeur(); }
+}
+zone.addEventListener("pointerup", finGeste);
+zone.addEventListener("pointercancel", finGeste);
+zone.addEventListener("wheel", e => { e.preventDefault(); ed.z = Math.min(10, Math.max(1, ed.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); if (ed.z === 1) ed.px = ed.py = 0; dessiner(); }, { passive: false });
+const roZone = new ResizeObserver(() => { if (!$("editeur").hidden) dessiner(); });
+roZone.observe(zone);
+document.addEventListener("keydown", e => {
+  if ($("editeur").hidden || !$("feuille").hidden) return;
+  if (e.key === "ArrowLeft") $("edPrec").click();
+  else if (e.key === "ArrowRight") $("edSuiv").click();
+  else if (e.key === "Escape") fermerEditeur();
+});
+
+// ---------------------------------------------------------------- navigation et actions
+function ouvrirColonie(id) { etat.colId = id; pousser("#colonie"); rendre(); scrollTo(0, 0); }
+function allerAccueil() { etat.colId = null; rendre(); }
+window.addEventListener("popstate", () => {
+  if (!$("editeur").hidden && location.hash !== "#aile") fermerEditeur(true);
+  else if (location.hash !== "#colonie" && location.hash !== "#aile" && etat.colId) allerAccueil();
+});
+$("retour").addEventListener("click", () => { if (location.hash === "#colonie") history.back(); else allerAccueil(); });
+$("listeColonies").addEventListener("click", e => { const b = e.target.closest("[data-col]"); if (b) ouvrirColonie(b.dataset.col); });
+$("nouvelle").addEventListener("click", () => {
+  const n = etat.colonies.length + 1;
+  feuille(`<h3>Nouvelle colonie</h3><label for="nomNouvelle">Nom (rucher, numéro de ruche…)</label><input id="nomNouvelle" value="Colonie ${n}" autocomplete="off"><button class="bt plein" data-ok>Créer</button><button class="bt" data-fermer>Annuler</button>`, c => {
+    const i = c.querySelector("input"); i.focus(); i.select();
+    const ok = () => { const col = { id: uid(), nom: i.value.trim() || `Colonie ${n}`, cree: Date.now(), ailes: [] }; etat.colonies.push(col); sauver(col); fermerFeuille(); ouvrirColonie(col.id); };
+    c.querySelector("[data-ok]").addEventListener("click", ok); i.addEventListener("keydown", e => e.key === "Enter" && ok());
+  });
+});
+$("menuCol").addEventListener("click", () => {
+  const col = colonie();
+  if (!col) return;
+  feuille(`<h3>${esc(col.nom)}</h3>
+    <button class="bt plein" data-m="resume">Copier le résumé</button>
+    <button class="bt" data-m="csv">Copier les points (format ApiMorpho PC)</button>
+    <button class="bt" data-m="renommer">Renommer</button>
+    <button class="bt rouge" data-m="supprimer">Supprimer la colonie</button><button class="bt" data-fermer>Fermer</button>`, c => c.addEventListener("click", e => {
+    const b = e.target.closest("[data-m]");
+    if (!b) return;
+    const act = b.dataset.m;
+    if (act === "resume") { fermerFeuille(); copier(resume(col), "Résumé de la colonie"); }
+    else if (act === "csv") { fermerFeuille(); copier(csvPoints(col), "Points (apimorpho_points.csv)"); }
+    else if (act === "renommer") feuille(`<h3>Renommer</h3><input id="nomCol" value="${esc(col.nom)}" autocomplete="off"><button class="bt plein" data-ok>Enregistrer</button><button class="bt" data-fermer>Annuler</button>`, c2 => {
+      const i = c2.querySelector("input"); i.focus();
+      const ok = () => { col.nom = i.value.trim() || col.nom; sauver(col); fermerFeuille(); rendre(); };
+      c2.querySelector("[data-ok]").addEventListener("click", ok); i.addEventListener("keydown", e => e.key === "Enter" && ok());
+    });
+    else if (act === "supprimer") feuille(`<h3>Supprimer « ${esc(col.nom)} » ?</h3><p>Ses ${col.ailes.length} photos et leurs points seront effacés de ce téléphone.</p><button class="bt rouge" data-ok>Supprimer</button><button class="bt" data-fermer>Annuler</button>`, c2 => c2.querySelector("[data-ok]").addEventListener("click", () => {
+      etat.colonies = etat.colonies.filter(x => x !== col); BD.supprimer(col.id); fermerFeuille(); history.back(); allerAccueil();
+    }));
+  }));
+});
+$("ailes").addEventListener("click", e => { const b = e.target.closest("[data-i]"); if (b) ouvrirAile(+b.dataset.i); });
+$("rayonSvg").addEventListener("click", e => { const g = e.target.closest("[data-i]"); if (g) ouvrirAile(+g.dataset.i); });
+$("rayonSvg").addEventListener("keydown", e => { const g = e.target.closest("[data-i]"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ouvrirAile(+g.dataset.i); } });
+for (const id of ["inPhoto", "inImport"]) $(id).addEventListener("change", e => { const f = [...e.target.files]; e.target.value = ""; ajouterPhotos(f); });
+
+// ---------------------------------------------------------------- démarrage
+if (window.__infererTest) window.__apimorpho = { etat, ed, ecran: k => m.appliquer(transfo(), [pointsCourants()[k]])[0] };   // essais automatiques seulement
+(async () => {
+  majMoteur();
+  await BD.ouvrir();
+  etat.colonies = (await BD.tout()) || [];
+  for (const c of etat.colonies) for (const a of c.ailes) if (a.statut === "a_analyser" && a.image) file.push([c.id, a.id]);
+  try { if (location.hash) history.replaceState(null, "", location.pathname + location.search); } catch {}
+  rendre();
+  demarrerMoteur();
+  try { if ("serviceWorker" in navigator && window.self === window.top && !location.hostname.endsWith("claude.ai") && !location.hostname.endsWith("claudeusercontent.com")) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch {}
+})();
+}
+</script>
+</body>
+</html>
