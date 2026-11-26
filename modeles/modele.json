@@ -1,0 +1,9 @@
+{
+ "fichiers": [
+  "points_affine-1.bin",
+  "points_affine-2.bin"
+ ],
+ "encodage": "brut",
+ "taille": 31049653,
+ "sha256": "85ea4f1ede7ae2b73dd317093593c93478d869bee7ff4f75ad8004ce43f29276"
+}
