@@ -602,3 +602,250 @@ export function verdictColonie(ailes, clf) {
   v.avertissement = ok.length < 10 ? "moins de 10 ailes : verdict peu sûr, analysez-en 10 à 20" : "";
   return v;
 }
+
+// =============================================================================== planches
+// Photos à plusieurs ailes : même méthode que apimorpho/planche.py (fond lissé, seuil d'Otsu,
+// nervures + membrane, fermeture, trous bouchés, ailes allongées et entières seulement).
+
+/** Distance euclidienne au carré au plus proche pixel « cible » (Felzenszwalb et Huttenlocher). */
+function distance2(cible, w, h) {
+  const INF = 1e20, f = new Float64Array(Math.max(w, h)), d = new Float64Array(Math.max(w, h));
+  const v = new Int32Array(Math.max(w, h)), z = new Float64Array(Math.max(w, h) + 1), out = new Float64Array(w * h);
+  const passe = n => {                                    // enveloppe inférieure de paraboles, 1 dimension
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < n; q++) {
+      let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (s <= z[k]) { k--; s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+      k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
+  };
+  for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) f[y] = cible[y * w + x] ? 0 : INF; passe(h); for (let y = 0; y < h; y++) out[y * w + x] = d[y]; }
+  for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) f[x] = out[y * w + x]; passe(w); for (let x = 0; x < w; x++) out[y * w + x] = d[x]; }
+  return out;
+}
+const dilaterDisque = (m, w, h, r) => { const d = distance2(m, w, h), o = new Uint8Array(w * h); for (let i = 0; i < o.length; i++) o[i] = d[i] <= r * r ? 1 : 0; return o; };
+const eroderDisque = (m, w, h, r) => {
+  const fond = new Uint8Array(w * h); let a = false;
+  for (let i = 0; i < fond.length; i++) { fond[i] = m[i] ? 0 : 1; a = a || !!fond[i]; }
+  if (!a) return m.slice();
+  const d = distance2(fond, w, h), o = new Uint8Array(w * h);
+  for (let i = 0; i < o.length; i++) o[i] = d[i] > r * r ? 1 : 0;
+  return o;
+};
+function carre3(m, w, h, dilater) {                       // érosion / dilatation 3x3 (bord neutre)
+  const t = new Uint8Array(w * h), o = new Uint8Array(w * h), hors = dilater ? 0 : 1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const a = x > 0 ? m[y * w + x - 1] : hors, b = m[y * w + x], c = x < w - 1 ? m[y * w + x + 1] : hors;
+    t[y * w + x] = dilater ? (a | b | c) : (a & b & c);
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const a = y > 0 ? t[(y - 1) * w + x] : hors, b = t[y * w + x], c = y < h - 1 ? t[(y + 1) * w + x] : hors;
+    o[y * w + x] = dilater ? (a | b | c) : (a & b & c);
+  }
+  return o;
+}
+/** Étiquettes des taches (8 voisins). Renvoie {etiq, n}. */
+function etiqueter(m, w, h) {
+  const etiq = new Int32Array(w * h), pile = new Int32Array(w * h);
+  let n = 0;
+  for (let s = 0; s < m.length; s++) {
+    if (!m[s] || etiq[s]) continue;
+    n++; let sp = 0; pile[sp++] = s; etiq[s] = n;
+    while (sp) {
+      const q = pile[--sp], x = q % w, y = (q - x) / w;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const r = yy * w + xx;
+        if (m[r] && !etiq[r]) { etiq[r] = n; pile[sp++] = r; }
+      }
+    }
+  }
+  return { etiq, n };
+}
+function boucherTrous(m, w, h) {                          // fond non relié au bord (4 voisins) -> objet
+  const vu = new Uint8Array(w * h), pile = new Int32Array(w * h);
+  let sp = 0;
+  const pousser = i => { if (!m[i] && !vu[i]) { vu[i] = 1; pile[sp++] = i; } };
+  for (let x = 0; x < w; x++) { pousser(x); pousser((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { pousser(y * w); pousser(y * w + w - 1); }
+  while (sp) {
+    const q = pile[--sp], x = q % w, y = (q - x) / w;
+    if (x > 0) pousser(q - 1); if (x < w - 1) pousser(q + 1); if (y > 0) pousser(q - w); if (y < h - 1) pousser(q + w);
+  }
+  const o = new Uint8Array(w * h);
+  for (let i = 0; i < o.length; i++) o[i] = m[i] || !vu[i] ? 1 : 0;
+  return o;
+}
+function resoudre(A, b) {                                 // petit système linéaire (pivot partiel)
+  const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]];
+    const piv = M[c][c] || 1e-12;
+    for (let r = c + 1; r < n; r++) { const f = M[r][c] / piv; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+  }
+  const x = new Array(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) { let s = M[r][n]; for (let k = r + 1; k < n; k++) s -= M[r][k] * x[k]; x[r] = s / (M[r][r] || 1e-12); }
+  return x;
+}
+/** Éclairage du fond : surface de degré 3 ajustée sur les pixels clairs (robuste au vignettage). */
+function fondLisse(g) {
+  const f = 200 / Math.max(g.w, g.h), p = redimAire(g, Math.max(1, Math.round(g.w * f)), Math.max(1, Math.round(g.h * f)));
+  const pw = p.w, ph = p.h, n = pw * ph, exps = [];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4 - i; j++) exps.push([i, j]);
+  const T = exps.length, termes = new Float64Array(n * T), v = new Float64Array(n);
+  for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+    const k = y * pw + x, X = x / pw - 0.5, Y = y / ph - 0.5;
+    exps.forEach(([i, j], t) => { termes[k * T + t] = X ** i * Y ** j; });
+    v[k] = p.d[k];
+  }
+  const tri = Float64Array.from(v).sort(), seuil0 = tri[Math.floor(0.4 * (n - 1))];
+  let garde = Array.from(v, x => x >= seuil0), coef = new Array(T).fill(0);
+  for (let it = 0; it < 4; it++) {
+    const A = Array.from({ length: T }, () => new Array(T).fill(0)), b = new Array(T).fill(0);
+    for (let k = 0; k < n; k++) if (garde[k]) for (let a = 0; a < T; a++) { const ta = termes[k * T + a]; b[a] += ta * v[k]; for (let c = a; c < T; c++) A[a][c] += ta * termes[k * T + c]; }
+    for (let a = 0; a < T; a++) for (let c = 0; c < a; c++) A[a][c] = A[c][a];
+    coef = resoudre(A, b);
+    const res = new Float64Array(n), absr = [];
+    for (let k = 0; k < n; k++) { let s = 0; for (let t = 0; t < T; t++) s += coef[t] * termes[k * T + t]; res[k] = v[k] - s; if (garde[k]) absr.push(Math.abs(res[k])); }
+    absr.sort((a, b2) => a - b2);
+    const s = 1.48 * absr[Math.floor(absr.length / 2)] + 1e-3;
+    garde = Array.from(res, r => r > -2.5 * s);
+  }
+  const out = new Float32Array(g.w * g.h);                // évaluée directement à la taille de g
+  for (let y = 0; y < g.h; y++) {
+    const Y = ((y + 0.5) * ph / g.h - 0.5) / ph - 0.5;
+    for (let x = 0; x < g.w; x++) {
+      const X = ((x + 0.5) * pw / g.w - 0.5) / pw - 0.5;
+      let s = 0; exps.forEach(([i, j], t) => { s += coef[t] * X ** i * Y ** j; });
+      out[y * g.w + x] = s;
+    }
+  }
+  return out;
+}
+function flou5(g) {                                       // gaussien 5x5 (noyau 1 4 6 4 1, bords en miroir)
+  const K = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16], { w, h, d } = g, t = new Float32Array(w * h), o = new Float32Array(w * h);
+  const rx = i => (i < 0 ? -i : i >= w ? 2 * w - 2 - i : i), ry = i => (i < 0 ? -i : i >= h ? 2 * h - 2 - i : i);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let k = -2; k <= 2; k++) s += K[k + 2] * d[y * w + rx(x + k)]; t[y * w + x] = s; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let k = -2; k <= 2; k++) s += K[k + 2] * t[ry(y + k) * w + x]; o[y * w + x] = s; }
+  return o;
+}
+function otsu(hist, n) {
+  let somme = 0; for (let i = 0; i < 256; i++) somme += i * hist[i];
+  let sB = 0, wB = 0, meilleur = 0, seuil = 0;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]; if (!wB) continue;
+    const wF = n - wB; if (!wF) break;
+    sB += t * hist[t];
+    const mB = sB / wB, mF = (somme - sB) / wF, between = wB * wF * (mB - mF) ** 2;
+    if (between > meilleur) { meilleur = between; seuil = t; }
+  }
+  return seuil;
+}
+const medianeHist = (hist, n) => valeurAuRang(hist, Math.floor((n - 1) / 2));
+/** Masque des objets plus sombres que le fond (ailes). */
+function masqueAiles(g) {
+  const { w, h } = g, fond = fondLisse(g), fl = flou5(g), ecart = new Uint8Array(w * h), hist = new Float64Array(256);
+  for (let i = 0; i < ecart.length; i++) { const e = Math.min(255, Math.max(0, fond[i] - fl[i])) | 0; ecart[i] = e; hist[e]++; }
+  const n = w * h, seuil = otsu(hist, n), fort = new Uint8Array(n);
+  for (let i = 0; i < n; i++) fort[i] = ecart[i] > Math.max(seuil, 10) ? 1 : 0;
+  const med = medianeHist(hist, n), hd = new Float64Array(256);
+  for (let i = 0; i < n; i++) hd[Math.abs(ecart[i] - med)]++;
+  const bruit = medianeHist(hd, n) * 1.48;
+  let faible = new Uint8Array(n);
+  for (let i = 0; i < n; i++) faible[i] = ecart[i] > Math.max(4, 3 * bruit) ? 1 : 0;
+  faible = carre3(carre3(faible, w, h, false), w, h, true);
+  const union = new Uint8Array(n);
+  for (let i = 0; i < n; i++) union[i] = faible[i] | fort[i];
+  const { etiq, n: nb } = etiqueter(union, w, h), garder = new Uint8Array(nb + 1);
+  for (let i = 0; i < n; i++) if (fort[i]) garder[etiq[i]] = 1;
+  let m = new Uint8Array(n);
+  for (let i = 0; i < n; i++) m[i] = garder[etiq[i]] && etiq[i] ? 1 : 0;
+  const diag = Math.hypot(h, w), kf = Math.max(3, Math.floor(diag * 0.012)) | 1, ko = Math.max(3, Math.floor(diag * 0.004)) | 1;
+  m = eroderDisque(dilaterDisque(m, w, h, kf / 2), w, h, kf / 2);
+  m = boucherTrous(m, w, h);
+  return dilaterDisque(eroderDisque(m, w, h, ko / 2), w, h, ko / 2);
+}
+/** Enveloppe convexe (chaîne monotone d'Andrew). */
+export function enveloppe(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const bas = [], haut = [];
+  for (const q of p) { while (bas.length >= 2 && cr(bas[bas.length - 2], bas[bas.length - 1], q) <= 0) bas.pop(); bas.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (haut.length >= 2 && cr(haut[haut.length - 2], haut[haut.length - 1], q) <= 0) haut.pop(); haut.push(q); }
+  return bas.slice(0, -1).concat(haut.slice(0, -1));
+}
+const airePoly = P => { let s = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; };
+/** Plus petit rectangle tourné qui contient une enveloppe convexe : {cx, cy, lo, la, angle} (angle de la longueur, radians). */
+export function rectangleMin(H) {
+  let best = null;
+  for (let i = 0; i < H.length; i++) {
+    const a = H[i], b = H[(i + 1) % H.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (!L) continue;
+    const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const [x, y] of H) { const u = x * ux + y * uy, v = -x * uy + y * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+    const aire = (u1 - u0) * (v1 - v0);
+    if (!best || aire < best.aire) {
+      const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
+      best = { aire, cx: um * ux - vm * uy, cy: um * uy + vm * ux, du: u1 - u0, dv: v1 - v0, ang: Math.atan2(uy, ux) };
+    }
+  }
+  if (!best) return { cx: H[0][0], cy: H[0][1], lo: 1, la: 1, angle: 0 };
+  const longU = best.du >= best.dv;
+  return { cx: best.cx, cy: best.cy, lo: Math.max(best.du, best.dv), la: Math.max(1, Math.min(best.du, best.dv)), angle: longU ? best.ang : best.ang + Math.PI / 2 };
+}
+/** Repère les ailes antérieures d'une photo (image grise). Liste vide ou d'un élément : photo
+ *  ordinaire. Coordonnées dans l'image donnée. Ailes postérieures et débris ignorés. */
+export function trouverAiles(gris, coteMax = 1600) {
+  const f = Math.min(1, coteMax / Math.max(gris.w, gris.h));
+  const g = f < 1 ? redimAire(gris, Math.round(gris.w * f), Math.round(gris.h * f)) : gris;
+  const { w, h } = g, m = masqueAiles(g), { etiq, n } = etiqueter(m, w, h);
+  const bords = Array.from({ length: n + 1 }, () => []), compte = new Float64Array(n + 1), bord = new Uint8Array(n + 1);
+  const x0 = new Float64Array(n + 1).fill(Infinity), x1 = new Float64Array(n + 1).fill(-1), y0 = new Float64Array(n + 1).fill(Infinity), y1 = new Float64Array(n + 1).fill(-1);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const e = etiq[y * w + x];
+    if (!e) continue;
+    compte[e]++; x0[e] = Math.min(x0[e], x); x1[e] = Math.max(x1[e], x); y0[e] = Math.min(y0[e], y); y1[e] = Math.max(y1[e], y);
+    const surBord = x === 0 || y === 0 || x === w - 1 || y === h - 1 || etiq[y * w + x - 1] !== e || etiq[y * w + x + 1] !== e || etiq[(y - 1) * w + x] !== e || etiq[(y + 1) * w + x] !== e;
+    if (surBord) { bords[e].push([x, y]); bord[e]++; }
+  }
+  const cands = [];
+  for (let e = 1; e <= n; e++) {
+    const aire = compte[e] - bord[e] / 2;                  // proche de l'aire du contour (centres des pixels)
+    if (aire < w * h * 0.004) continue;
+    const H = enveloppe(bords[e]), r = rectangleMin(H), env = airePoly(H);
+    const solidite = env ? aire / env : 0;
+    if (!(r.lo / r.la >= 1.7 && r.lo / r.la <= 7) || solidite < 0.45) continue;
+    if (x0[e] <= 1 || y0[e] <= 1 || x1[e] + 1 >= w - 1 || y1[e] + 1 >= h - 1) continue;   // aile coupée par le bord
+    cands.push({ aire, H });
+  }
+  if (!cands.length) return [];
+  const amax = Math.max(...cands.map(c => c.aire)), grandes = cands.map(c => c.aire).filter(a => a >= 0.5 * amax).sort((a, b) => a - b);
+  const ref = grandes.length % 2 ? grandes[(grandes.length - 1) / 2] : (grandes[grandes.length / 2 - 1] + grandes[grandes.length / 2]) / 2;
+  const regions = [];
+  for (const c of cands) {
+    if (c.aire < 0.55 * ref) continue;
+    const hull = c.H.map(([x, y]) => [x / f, y / f]), r = rectangleMin(hull);
+    const xs = hull.map(p => p[0]), ys = hull.map(p => p[1]);
+    regions.push({ hull, ...r, aire: c.aire / f / f, collees: c.aire > 1.6 * ref, boite: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+  }
+  // ordre de lecture : rangées de haut en bas, puis de gauche à droite
+  const hauts = regions.map(r => r.boite[3] - r.boite[1]).sort((a, b) => a - b);
+  const haut = hauts.length % 2 ? hauts[(hauts.length - 1) / 2] : (hauts[hauts.length / 2 - 1] + hauts[hauts.length / 2]) / 2;
+  const reste = regions.slice().sort((a, b) => a.cy - b.cy), rangs = [];
+  let courant = [reste[0]];
+  for (const r of reste.slice(1)) {
+    const moy = courant.reduce((s, q) => s + q.cy, 0) / courant.length;
+    if (Math.abs(r.cy - moy) < 0.5 * haut) courant.push(r); else { rangs.push(courant); courant = [r]; }
+  }
+  rangs.push(courant);
+  const ordre = rangs.flatMap(rg => rg.sort((a, b) => a.cx - b.cx));
+  ordre.forEach((r, i) => { r.numero = i + 1; });
+  return ordre;
+}

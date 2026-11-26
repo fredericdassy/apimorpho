@@ -159,7 +159,7 @@ main{max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-le
         <li>Une aile antérieure entière, à plat (sous une lame de verre si possible), sur un fond clair et uniforme.</li>
         <li>Téléphone bien parallèle à l'aile : une photo prise de biais étire l'aile et fausse le verdict.</li>
         <li>Photo nette et bien éclairée ; l'aile doit mesurer au moins 600 à 800 pixels de long (rapprochez-vous, une lentille macro aide).</li>
-        <li>Une aile par photo. Les planches de plusieurs ailes se découpent avec ApiMorpho sur PC.</li>
+        <li>Une aile par photo, ou une planche de plusieurs ailes bien séparées (une demi-largeur d'aile entre elles) : l'appli les repère et les découpe. Il faut alors au moins 600 à 800 pixels sur la longueur de chaque aile.</li>
       </ol>
       <h3 style="margin-top:18px">Les 19 points</h3>
       <img class="reperes-img" src="ressources/reperes.jpg" alt="Aile antérieure avec les 19 jonctions de nervures numérotées" loading="lazy">
@@ -246,7 +246,7 @@ const BD = (() => {
   return { ouvrir, dispo: () => !!db, tout: () => db ? tx("readonly", s => s.getAll()) : Promise.resolve([]),
            mettre: c => db ? tx("readwrite", s => s.put(c)) : null, supprimer: id => db ? tx("readwrite", s => s.delete(id)) : null };
 })();
-const CHAMPS = ["id", "nom", "taille", "w", "h", "image", "vignette", "statut", "points", "auto", "retournee", "largeur", "conf", "douteux", "ecartee", "raison"];
+const CHAMPS = ["id", "nom", "source", "taille", "w", "h", "image", "vignette", "statut", "points", "auto", "retournee", "largeur", "conf", "douteux", "ecartee", "raison"];
 const minuteurs = new Map();
 function sauver(col) {
   clearTimeout(minuteurs.get(col.id));
@@ -323,6 +323,75 @@ async function lirePhoto(blob, { fichiers = true, gris: avecGris = !fichiers } =
   v.getContext("2d").drawImage(cv, 0, 0, v.width, v.height);
   return { w, h, gris, image, vignette: await versBlob(v, 0.8) };
 }
+// ---------------------------------------------------------------- planches (plusieurs ailes sur une photo)
+const COTE_PLANCHE = 1600;
+function regionPhoto(r, k) {                       // région repérée sur l'image réduite -> photo d'origine
+  return { ...r, hull: r.hull.map(([x, y]) => [x * k, y * k]), cx: r.cx * k, cy: r.cy * k, lo: r.lo * k, la: r.la * k };
+}
+async function chercherPlanche(bm, W, H) {
+  const f = Math.min(1, COTE_PLANCHE / Math.max(W, H)), w = Math.round(W * f), h = Math.round(H * f);
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  const c = cv.getContext("2d", { willReadFrequently: true });
+  c.drawImage(bm, 0, 0, w, h);
+  const rgba = c.getImageData(0, 0, w, h).data, regs = m.trouverAiles(m.grisMin(rgba, w, h), COTE_PLANCHE);
+  if (regs.length < 2) return null;
+  // couleur du fond : médiane des pixels hors des ailes
+  const mk = document.createElement("canvas"); mk.width = w; mk.height = h;
+  const cm = mk.getContext("2d", { willReadFrequently: true });
+  cm.fillStyle = "#000";
+  for (const r of regs) { cm.beginPath(); r.hull.forEach(([x, y], i) => i ? cm.lineTo(x, y) : cm.moveTo(x, y)); cm.closePath(); cm.fill(); cm.lineWidth = 8; cm.stroke(); }
+  const masque = cm.getImageData(0, 0, w, h).data, hist = [new Float64Array(256), new Float64Array(256), new Float64Array(256)];
+  let n = 0;
+  for (let i = 0; i < w * h; i++) if (!masque[4 * i + 3]) { hist[0][rgba[4 * i]]++; hist[1][rgba[4 * i + 1]]++; hist[2][rgba[4 * i + 2]]++; n++; }
+  const med = hs => { let s = 0; for (let v = 0; v < 256; v++) { s += hs[v]; if (s > n / 2) return v; } return 255; };
+  const fond = n ? `rgb(${med(hist[0])},${med(hist[1])},${med(hist[2])})` : "#fff";
+  return { regions: regs.map(r => regionPhoto(r, 1 / f)), fond };
+}
+function coinsRect(r) {
+  const c = Math.cos(r.angle), s = Math.sin(r.angle), a = r.lo / 2, b = r.la / 2;
+  return [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) => [r.cx + u * c - v * s, r.cy + u * s + v * c]);
+}
+async function extraireAile(bm, planche, r) {
+  const { regions, fond } = planche, cos = Math.cos(r.angle), sin = Math.sin(r.angle), marge = 0.08 * r.lo;
+  const L = Math.round(r.lo + 2 * marge), Hh = Math.round(r.la + 2 * marge);
+  const cv = document.createElement("canvas"); cv.width = L; cv.height = Hh;
+  const c = cv.getContext("2d");
+  c.fillStyle = fond; c.fillRect(0, 0, L, Hh);
+  c.setTransform(cos, -sin, sin, cos, L / 2 - cos * r.cx - sin * r.cy, Hh / 2 + sin * r.cx - cos * r.cy);   // longueur de l'aile à l'horizontale
+  c.imageSmoothingQuality = "high"; c.drawImage(bm, 0, 0);
+  const chemin = P => { c.beginPath(); P.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); };
+  c.fillStyle = fond; c.strokeStyle = fond; c.lineWidth = Math.max(4, r.la * 0.04);
+  for (const q of regions) if (q !== r) { chemin(q.hull); c.fill(); c.stroke(); }      // ailes voisines effacées
+  const gx = r.hull.reduce((s, p) => s + p[0], 0) / r.hull.length, gy = r.hull.reduce((s, p) => s + p[1], 0) / r.hull.length, d = Math.max(3, r.la * 0.06) / 2;
+  chemin(r.hull.map(([x, y]) => { const k = Math.hypot(x - gx, y - gy) || 1; return [x + (x - gx) / k * d, y + (y - gy) / k * d]; }));
+  c.save(); c.clip(); c.drawImage(bm, 0, 0); c.restore();
+  return versBlob(cv, 0.92);
+}
+function demanderDecoupe(nom, bm, W, H, planche) {
+  return new Promise(resolve => {
+    const R = planche.regions, n = R.length, lo = R.map(r => r.lo).sort((a, b) => a - b)[Math.floor(n / 2)], collees = R.some(r => r.collees);
+    feuille(`<h3>Planche : ${n} ailes trouvées</h3><p>${esc(nom)}</p><canvas id="apercuPlanche" style="width:100%;border-radius:12px;background:var(--pan)"></canvas>
+      ${lo < 650 ? `<p class="alerte">Ailes petites (environ ${f0(lo)} pixels de long) : la précision baisse en dessous de 600 à 800 pixels. Rapprochez-vous de la lame, ou photographiez les ailes une par une.</p>` : ""}
+      ${collees ? `<p class="alerte">Cadre rouge : deux ailes semblent se toucher. Elles seront écartées ; séparez-les sur la lame si possible.</p>` : ""}
+      <button class="bt plein" data-ok>Découper en ${n} ailes</button><button class="bt" data-non>Garder la photo entière</button>`, c => {
+      const cv = c.querySelector("canvas"), k = Math.min(1, 1000 / Math.max(W, H));
+      cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+      const x = cv.getContext("2d");
+      x.drawImage(bm, 0, 0, cv.width, cv.height);
+      for (const r of R) {
+        const P = coinsRect(r).map(([a, b]) => [a * k, b * k]), coul = r.collees ? "#d3261d" : "#1f8a4c";
+        x.beginPath(); P.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath();
+        x.lineWidth = 4; x.strokeStyle = coul; x.stroke();
+        x.beginPath(); x.arc(r.cx * k, r.cy * k, 16, 0, 7); x.fillStyle = coul; x.fill();
+        x.fillStyle = "#fff"; x.font = "700 18px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(r.numero), r.cx * k, r.cy * k + 1);
+      }
+      c.querySelector("[data-ok]").addEventListener("click", () => { quandFerme = null; fermerFeuille(); resolve(true); });
+      c.querySelector("[data-non]").addEventListener("click", () => { quandFerme = null; fermerFeuille(); resolve(false); });
+    });
+    quandFerme = () => resolve(false);
+  });
+}
+
 function urlVignette(a) {
   if (!a.vignette) return "";
   if (!vignettes.has(a.id)) vignettes.set(a.id, URL.createObjectURL(a.vignette));
@@ -333,8 +402,23 @@ async function ajouterPhotos(fichiers) {
   if (!col || !fichiers.length) return;
   let n = 0;
   for (const f of fichiers) {
-    if (col.ailes.some(a => a.nom === f.name && a.taille === f.size && f.name !== "image.jpg")) { toast(`${f.name} est déjà dans la colonie`); continue; }
+    if (col.ailes.some(a => (a.nom === f.name || a.source === f.name) && a.taille === f.size && f.name !== "image.jpg")) { toast(`${f.name} est déjà dans la colonie`); continue; }
     try {
+      // planche ? (plusieurs ailes sur la photo)
+      const bm = await bitmap(f), W = bm.width || bm.naturalWidth, H = bm.height || bm.naturalHeight;
+      const planche = await chercherPlanche(bm, W, H);
+      if (planche && await demanderDecoupe(f.name, bm, W, H, planche)) {
+        const base = (f.name || "planche").replace(/\.[^.]+$/, "");
+        toast(`Découpage de ${planche.regions.length} ailes…`);
+        for (const r of planche.regions) {
+          const p = await lirePhoto(await extraireAile(bm, planche, r));
+          col.ailes.push({ id: uid(), nom: `${base}_aile${String(r.numero).padStart(2, "0")}.jpg`, source: f.name, taille: f.size, w: p.w, h: p.h, image: p.image, vignette: p.vignette,
+                           statut: "a_analyser", points: null, ecartee: !!r.collees, raison: r.collees ? "deux ailes collées sur la planche ?" : "" });
+          file.push([col.id, col.ailes[col.ailes.length - 1].id]); n++;
+        }
+        rendre();
+        continue;
+      }
       const p = await lirePhoto(f);
       const a = { id: uid(), nom: f.name || `photo-${col.ailes.length + 1}.jpg`, taille: f.size, w: p.w, h: p.h, image: p.image, vignette: p.vignette,
                   statut: "a_analyser", points: null, ecartee: false, raison: "" };
@@ -433,7 +517,7 @@ function rendreColonie(col) {
   const v = verdict(col);
   let h, h2 = "";
   if (!v) {
-    h = `<h2>${col.ailes.length ? "Analyse en cours" : "Ajoutez les photos d'ailes"}</h2><p class="explic">${col.ailes.length ? "Le verdict apparaît dès qu'une aile est analysée ; il devient fiable à partir de 10 ailes." : "Photographiez ou importez 10 à 20 ailes antérieures de cette colonie, une aile par photo."}</p>`;
+    h = `<h2>${col.ailes.length ? "Analyse en cours" : "Ajoutez les photos d'ailes"}</h2><p class="explic">${col.ailes.length ? "Le verdict apparaît dès qu'une aile est analysée ; il devient fiable à partir de 10 ailes." : "Photographiez ou importez 10 à 20 ailes antérieures de cette colonie : une aile par photo, ou une planche de plusieurs ailes."}</p>`;
   } else {
     const coul = m.couleurVerdict(v.niveau, v.prediction);
     h = `<h2>${esc(v.titre)}</h2><span class="puce" style="background:${coul}">${esc(v.verdict[0].toUpperCase() + v.verdict.slice(1))}</span>`;
@@ -497,10 +581,12 @@ function toast(t) {
   clearTimeout(toast.m); toast.m = setTimeout(() => { el.style.display = "none"; }, 3200);
 }
 function feuille(html, lier) {
+  quandFerme = null;
   $("feuilleCorps").innerHTML = html; $("feuille").hidden = false;
   lier && lier($("feuilleCorps"));
 }
-const fermerFeuille = () => { $("feuille").hidden = true; };
+let quandFerme = null;
+const fermerFeuille = () => { $("feuille").hidden = true; const f = quandFerme; quandFerme = null; f && f(); };
 $("feuille").addEventListener("click", e => { if (e.target === $("feuille") || e.target.closest("[data-fermer]")) fermerFeuille(); });
 function copier(texte, titre) {
   const montrer = () => feuille(`<h3>${esc(titre)}</h3><p>Sélectionnez le texte et copiez-le :</p><textarea readonly id="txtCopie">${esc(texte)}</textarea><button class="bt" data-fermer>Fermer</button>`, c => { const t = c.querySelector("textarea"); t.focus(); t.select(); });
