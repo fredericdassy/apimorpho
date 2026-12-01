@@ -165,7 +165,7 @@ main{max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-le
       <img class="reperes-img" src="ressources/reperes.jpg" alt="Aile antérieure avec les 19 jonctions de nervures numérotées" loading="lazy">
     </aside>
   </div>
-  <p class="apropos">ApiMorpho 1.02, version téléphone 5 (forme moyenne, ailes à revérifier), essai. Outil d'orientation, pas un test génétique : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera).<br>
+  <p class="apropos">ApiMorpho 1.03, version téléphone 10, essai. Outil d'orientation, pas un test génétique : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera).<br>
   Références : Nawrocka A., Kandemir İ., Fuchs S., Tofilski A. (2018), Apidologie 49:172–184, CC BY 4.0. Détection des points entraînée notamment sur Oleksa A. et al. (2023), GigaScience 12:giad019, et Machlowska et al. (2026), Zenodo 10.5281/zenodo.18845767 (ODbL 1.0). Calcul : ONNX Runtime.<br>
   © 2026 L'Abeille Namuroise — <a href="https://www.labeillenamuroise.be/">www.labeillenamuroise.be</a></p>
 </main>
@@ -640,6 +640,19 @@ function csvPoints(col) {
 
 // ---------------------------------------------------------------- éditeur de points
 let etiquettes = false;
+let gris = false;
+try { gris = localStorage.getItem("apimorpho-gris") === "1"; } catch (e) { }
+/** Copie en échelle de gris de la photo affichée (affichage seulement : la détection n'en dépend pas). */
+function imageAffichee() {
+  if (!gris || !ed.bm) return ed.bm;
+  if (ed.gris && ed.gris.src === ed.bm) return ed.gris.img;
+  const c = document.createElement("canvas"); c.width = ed.bm.width; c.height = ed.bm.height;
+  const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(ed.bm, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height), px = d.data;
+  for (let i = 0; i < px.length; i += 4) px[i] = px[i + 1] = px[i + 2] = Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
+  x.putImageData(d, 0, 0); ed.gris = { src: ed.bm, img: c };
+  return c;
+}
 const ed = { idx: 0, aile: null, bm: null, V: null, vw: 0, vh: 0, z: 1, px: 0, py: 0, sel: -1, ptrs: new Map(), geste: null, manuel: null, annul: [] };
 const toile = $("toile"), loupe = $("loupe"), zone = $("zone");
 async function ouvrirAile(i, rafraichir = false) {
@@ -682,7 +695,7 @@ function dessiner() {
   if (!a || !ed.bm || !ed.V) return;
   const T = transfo();
   c.setTransform(dpr * T[0][0], dpr * T[1][0], dpr * T[0][1], dpr * T[1][1], dpr * T[0][2], dpr * T[1][2]);
-  c.imageSmoothingQuality = "high"; c.drawImage(ed.bm, 0, 0);
+  c.imageSmoothingQuality = "high"; c.drawImage(imageAffichee(), 0, 0);
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   const P = m.appliquer(T, pointsCourants());
   if (ed.sel >= 0 && !ed.manuel && a.points) {
@@ -712,7 +725,7 @@ function dessinerLoupe(q) {
   const c = loupe.getContext("2d"), k = loupe.width / 150;
   const U = m.composer([[g * k, 0, (L - g * qx) * k], [0, g * k, (L - g * qy) * k]], T);
   c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#0f0d0a"; c.fillRect(0, 0, loupe.width, loupe.height);
-  c.setTransform(U[0][0], U[1][0], U[0][1], U[1][1], U[0][2], U[1][2]); c.drawImage(ed.bm, 0, 0);
+  c.setTransform(U[0][0], U[1][0], U[0][1], U[1][1], U[0][2], U[1][2]); c.drawImage(imageAffichee(), 0, 0);
   c.setTransform(k, 0, 0, k, 0, 0);
   c.strokeStyle = "rgba(255,255,255,.85)"; c.lineWidth = 1;
   c.beginPath(); c.moveTo(L - 18, L); c.lineTo(L - 5, L); c.moveTo(L + 5, L); c.lineTo(L + 18, L); c.moveTo(L, L - 18); c.lineTo(L, L - 5); c.moveTo(L, L + 5); c.lineTo(L, L + 18); c.stroke();
@@ -791,6 +804,7 @@ $("edMenu").addEventListener("click", () => {
   const a = ed.aile;
   if (!a) return;
   feuille(`<h3>Aile ${ed.idx + 1}</h3>
+    <button class="bt" data-m="gris">${gris ? "Afficher la photo en couleur" : "Afficher la photo en gris"}</button>
     <button class="bt" data-m="manuel">Placer les 19 points à la main</button>
     ${a.auto && a.points ? `<button class="bt" data-m="auto">Remettre les points automatiques</button>` : ""}
     ${moteur.statut === "pret" ? `<button class="bt" data-m="relancer">Relancer la détection automatique</button>` : ""}
@@ -799,7 +813,8 @@ $("edMenu").addEventListener("click", () => {
     if (!b) return;
     const act = b.dataset.m;
     fermerFeuille();
-    if (act === "manuel") { ed.manuel = { pts: [], rot: 0, mir: false }; ed.sel = -1; vue(); }
+    if (act === "gris") { gris = !gris; try { localStorage.setItem("apimorpho-gris", gris ? "1" : "0"); } catch (e) { } dessiner(); }
+    else if (act === "manuel") { ed.manuel = { pts: [], rot: 0, mir: false }; ed.sel = -1; vue(); }
     else if (act === "auto") modifier(a => { a.points = a.auto.map(p => p.slice()); a.statut = "auto"; ed.manuel = null; vue(); });
     else if (act === "relancer") { a.statut = "a_analyser"; file.push([etat.colId, a.id]); traiterFile(); majEditeur(); toast("Détection relancée."); }
     else if (act === "supprimer") feuille(`<h3>Supprimer la photo ${ed.idx + 1} ?</h3><p>${esc(a.nom)} sera retirée de la colonie.</p><button class="bt rouge" data-ok>Supprimer</button><button class="bt" data-fermer>Annuler</button>`, c2 => c2.querySelector("[data-ok]").addEventListener("click", () => {
@@ -897,11 +912,32 @@ $("nouvelle").addEventListener("click", () => {
     c.querySelector("[data-ok]").addEventListener("click", ok); i.addEventListener("keydown", e => e.key === "Enter" && ok());
   });
 });
+/** « Points bons » pour toutes les ailes pas encore vérifiées de la colonie. */
+function validerTout(col) {
+  const ailes = col.ailes.filter(a => a.statut === "auto" && a.points && !a.ecartee);
+  if (!ailes.length) { fermerFeuille(); toast("Toutes les ailes sont déjà vérifiées ou corrigées."); return; }
+  const v = verdict(col), suspectes = new Set(((v && v.ailes_aberrantes) || []).map(x => x.aile));
+  const alerte = ailes.filter(a => aVerifier(a) || suspectes.has(a)), sures = ailes.filter(a => !alerte.includes(a));
+  const num = a => col.ailes.indexOf(a) + 1;
+  feuille(`<h3>Valider toute la colonie</h3>
+    <p>${ailes.length} aile${ailes.length > 1 ? "s ont encore leurs" : " a encore ses"} points automatiques, pas vérifiés.${alerte.length ? ` Dont ${alerte.length} avec des points en rouge ou « à revérifier » : aile${alerte.length > 1 ? "s" : ""} ${alerte.slice(0, 10).map(num).join(", ")}${alerte.length > 10 ? " …" : ""}.` : ""}</p>
+    <p class="alerte">Ne validez que si vous avez regardé les points : les ailes validées comptent comme vérifiées dans les points copiés pour ApiMorpho PC.</p>
+    ${alerte.length && sures.length ? `<button class="bt plein" data-v="sures">Valider les ${sures.length} ailes sans alerte</button>` : ""}
+    <button class="bt ${alerte.length ? "" : "plein"}" data-v="toutes">${alerte.length ? `Valider les ${ailes.length} ailes, y compris en rouge` : `Valider les ${ailes.length} ailes`}</button>
+    <button class="bt" data-fermer>Annuler</button>`, c => c.addEventListener("click", e => {
+    const b = e.target.closest("[data-v]");
+    if (!b) return;
+    const liste = b.dataset.v === "sures" ? sures : ailes;
+    for (const a of liste) { a.statut = "validee"; a.douteux = (a.douteux || []).map(() => false); }
+    sauver(col); fermerFeuille(); rendre(); toast(`${liste.length} aile${liste.length > 1 ? "s validées" : " validée"}.`);
+  }));
+}
 $("menuCol").addEventListener("click", () => {
   const col = colonie();
   if (!col) return;
   feuille(`<h3>${esc(col.nom)}</h3>
     <button class="bt plein" data-m="resume">Copier le résumé</button>
+    <button class="bt" data-m="validerTout">Valider les points de toute la colonie…</button>
     <button class="bt" data-m="csv">Copier les points (format ApiMorpho PC)</button>
     <button class="bt" data-m="renommer">Renommer</button>
     <button class="bt rouge" data-m="supprimer">Supprimer la colonie</button><button class="bt" data-fermer>Fermer</button>`, c => c.addEventListener("click", e => {
@@ -909,6 +945,7 @@ $("menuCol").addEventListener("click", () => {
     if (!b) return;
     const act = b.dataset.m;
     if (act === "resume") { fermerFeuille(); copier(resume(col), "Résumé de la colonie"); }
+    else if (act === "validerTout") validerTout(col);
     else if (act === "csv") { fermerFeuille(); copier(csvPoints(col), "Points (apimorpho_points.csv)"); }
     else if (act === "renommer") feuille(`<h3>Renommer</h3><input id="nomCol" value="${esc(col.nom)}" autocomplete="off"><button class="bt plein" data-ok>Enregistrer</button><button class="bt" data-fermer>Annuler</button>`, c2 => {
       const i = c2.querySelector("input"); i.focus();
