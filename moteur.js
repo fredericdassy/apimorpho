@@ -427,6 +427,21 @@ function alignerSur(f, ref) {
   const r = Math.hypot(a, b) || 1, c = a / r, s = b / r;
   return x.map(([u, v]) => [c * u - s * v, s * u + c * v]);
 }
+export const SEUIL_ABERRANT = 6;   // 0,1 % des ailes des colonies de référence (Oberursel) le dépassent
+/** Ailes dont un point est très loin de sa place dans la forme moyenne de la colonie (contrôle
+ *  « Outliers » d'IdentiFly) : [[indice de l'aile, numéro du point 1..19, rapport]], du pire au moins grave. */
+export function ailesAberrantes(formes, seuil = SEUIL_ABERRANT, minAiles = 8) {
+  const n = formes.length;
+  if (n < minAiles) return [];
+  const moyForme = F => F[0].map((_, j) => [F.reduce((s, f) => s + f[j][0], 0) / n, F.reduce((s, f) => s + f[j][1], 0) / n]);
+  let ref = normaliserForme(moyForme(formes)), al = formes;
+  for (let it = 0; it < 3; it++) { al = formes.map(f => alignerSur(f, ref)); ref = normaliserForme(moyForme(al)); }
+  const ecart = al.map(f => f.map((p, j) => Math.hypot(p[0] - ref[j][0], p[1] - ref[j][1])));
+  const med = ref.map((_, j) => { const v = ecart.map(e => e[j]).sort((a, b) => a - b); return (n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2) + 1e-12; });
+  const res = [];
+  ecart.forEach((e, i) => { const r = e.map((d, j) => d / med[j]), m = Math.max(...r); if (m > seuil) res.push([i, r.indexOf(m) + 1, m]); });
+  return res.sort((a, b) => b[2] - a[2]);
+}
 function alignerAffine(f, ref) {
   const x = normaliserForme(f), n = x.length;
   // A (3x2) = (XᵀX)⁻¹ Xᵀ ref, X = [x y 1]
@@ -488,7 +503,10 @@ export class Classifieur {
                   percentile_reference: 100 * this.distances_reference.filter(d => d < dist).length / this.distances_reference.length,
                   probas: Object.fromEntries(this.classes.map((c, i) => [c, moy[i]])),
                   votes: Object.fromEntries(Object.entries(votes).sort((a, b) => b[1] - a[1])),
-                  par_aile: pr.map(p => [this.classes[p.indexOf(Math.max(...p))], Math.max(...p)]) };
+                  par_aile: pr.map(p => [this.classes[p.indexOf(Math.max(...p))], Math.max(...p)]),
+                  // forme moyenne de la colonie classée d'un bloc (méthode d'IdentiFly)
+                  probas_forme_moyenne: Object.fromEntries(this.classes.map((c, i) => [c, this.probas([zm])[0][i]])),
+                  aberrantes: ailesAberrantes(formes) };
     if (this.affine && this.affine.centres[k]) {
       const af = this.affine;
       const za = formes.map(f => projeter(alignerAffine(this.points.map(i => f[i]), af.moyenne).flat(), af.pca_moyenne, af.pca_axes));
@@ -599,6 +617,7 @@ export function verdictColonie(ailes, clf) {
   const ind = resumer(formes.map(indicesAile));
   const v = nuancer(clf.evaluerColonie(formes), ind);
   v.n_ailes = ok.length; v.indices = ind;
+  v.ailes_aberrantes = (v.aberrantes || []).map(([i, p, r]) => ({ aile: ok[i], point: p, rapport: r }));
   v.avertissement = ok.length < 10 ? "moins de 10 ailes : verdict peu sûr, analysez-en 10 à 20" : "";
   return v;
 }
