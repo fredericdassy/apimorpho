@@ -348,35 +348,93 @@ export function cadrerAile(im, cote = 320, seuil = 165) {
   return [X0, Y0, X1, Y1];
 }
 
-/** Numéros (1..19) des points hors de la photo ou dans le noir autour du champ du microscope
- *  (aile coupée : ces points ne se mesurent pas). im : photo normalisée. */
-export function pointsHorsChamp(im, points, seuil = 45, part = 0.65) {
+const meilleureNote = (a, b) => { const i = a.findIndex((v, k) => v !== b[k]); return i >= 0 && a[i] > b[i]; };
+
+/** Recherche lente (detecter_partout d'ApiMorpho PC) : photo tournée par pas de 45° (et retournée),
+ *  chaque aile trouvée est mesurée de près et jugée par juge(res) ; on garde la meilleure, et on
+ *  s'arrête dès que assez(note). Deux niveaux : image entière sous les 16 orientations, puis fenêtres
+ *  de 60 % (grille 3 x 3). Pour les photos au microscope où plusieurs ailes se chevauchent. */
+export async function chercherAileEntiere(im, cadrage, inferer, juge, assez, { minPoints = 4, progression = () => {} } = {}) {
+  const w0 = im.w, h0 = im.h, essayees = { false: [], true: [] }, total = 16 * 10, retournee = orienter(im, 0, true), vues = new Map();
+  const miroirPts = p => p.map(([x, y]) => [w0 - 1 - x, y]);
+  const vue = (angle, miroir) => {
+    const cle = angle + (miroir ? "m" : "");
+    if (!vues.has(cle)) {
+      const src = miroir ? retournee : im;
+      const t = angle * Math.PI / 180, a = Math.cos(t), b = Math.sin(t), cx = w0 / 2, cy = h0 / 2;
+      const W = angle ? Math.trunc(h0 * Math.abs(b) + w0 * Math.abs(a)) : w0, H = angle ? Math.trunc(h0 * Math.abs(a) + w0 * Math.abs(b)) : h0;
+      const R = [[a, b, (1 - a) * cx - b * cy + W / 2 - w0 / 2], [-b, a, b * cx + (1 - a) * cy + H / 2 - h0 / 2]];
+      vues.set(cle, { tournee: angle ? warpAffine(src, R, W, H, 0) : src, Ri: angle ? inverser(R) : null });
+    }
+    return vues.get(cle);
+  };
+  let meilleur = null, n = 0;
+  for (const niveau of [(W, H) => [[0, 0, W, H]], (W, H) => fenetresZoom(W, H)])
+    for (let angle = 0; angle < 360; angle += 45) for (const miroir of [false, true]) {
+      const { tournee, Ri } = vue(angle, miroir), W = tournee.w, H = tournee.h;
+      for (const [x0, y0, x1, y1] of niveau(W, H)) {
+        const entiere = !x0 && !y0 && x1 === W && y1 === H;
+        const r = await passe(entiere ? tournee : sousImage(tournee, x0, y0, x1, y1), inferer);
+        progression(Math.min(++n, total), total);
+        const cr = r.coords.map(([x, y]) => [x + x0, y + y0]);
+        const [Mp, ret] = estimerPose(cr, r.conf, cadrage);
+        if (!Mp || ret.length < minPoints) continue;     // seuil bas : une aile vue de loin parmi d'autres
+        const co = Ri ? appliquer(Ri, cr) : cr;          // photo non tournée (encore retournée si miroir)
+        // aile droite ou gauche ? on la mesure dans le sens où elle a été vue, puis dans l'autre
+        for (const sens of [miroir, !miroir]) {
+          const pts = sens === miroir ? co : miroirPts(co);
+          const [M, ret2] = estimerPose(pts, r.conf, cadrage);
+          if (!M || ret2.length < minPoints) continue;
+          const forme = appliquer(M, cadrage.forme_moyenne);
+          let centre = moyenne2(forme);
+          if (sens) centre = [w0 - 1 - centre[0], centre[1]];
+          const rayon = 0.1 * plusGrandeDistance(forme);   // ailes qui se chevauchent : centres parfois proches
+          if (essayees[sens].some(e => dist(centre, e) < rayon)) continue;
+          const d = await detecterAuto(sens ? retournee : im, cadrage, inferer, { depart: { coords: pts, conf: r.conf }, minRetenus: minPoints, zoom: false });
+          const coords = sens ? miroirPts(d.coords) : d.coords;
+          essayees[sens].push(centre, moyenne2(coords));
+          const res = { ...d, coords, miroir: sens }, note = juge(res);
+          if (!meilleur || meilleureNote(note, meilleur.note)) meilleur = { note, res };
+          if (assez(note)) return meilleur;
+        }
+      }
+    }
+  return meilleur;
+}
+
+/** Pour chaque point, part du voisinage occupée par le noir autour du champ du microscope (1 : hors
+ *  de la photo). im : photo normalisée. Le noir est une grande zone sombre reliée au bord de la photo ;
+ *  les nervures, fines, sont effacées par une ouverture ; une tache sombre dans l'aile ne touche pas le bord. */
+export function partNoirAutour(im, points, seuil = 45) {
   const f = Math.min(1, 800 / Math.max(im.w, im.h)), w = Math.max(1, Math.round(im.w * f)), h = Math.max(1, Math.round(im.h * f));
   const p = f < 1 ? redimAire(im, w, h) : im, noir = new Uint8Array(w * h);
   for (let i = 0; i < noir.length; i++) noir[i] = p.d[i] < seuil ? 1 : 0;
-  const rk = Math.max(4.5, 0.015 * Math.min(w, h));      // ouverture : efface les nervures, garde le grand fond noir
+  const rk = Math.max(4.5, 0.015 * Math.min(w, h));
   const ouvert = dilaterDisque(eroderDisque(noir, w, h, rk), w, h, rk);
-  // seul compte le noir relié au bord de la photo (pas une tache sombre au milieu de l'aile)
   const { etiq } = etiqueter(ouvert, w, h), auBord = new Set();
   for (let x = 0; x < w; x++) { auBord.add(etiq[x]); auBord.add(etiq[(h - 1) * w + x]); }
   for (let y = 0; y < h; y++) { auBord.add(etiq[y * w]); auBord.add(etiq[y * w + w - 1]); }
   auBord.delete(0);
   const fond = new Uint8Array(w * h);
   for (let i = 0; i < fond.length; i++) fond[i] = auBord.has(etiq[i]) ? 1 : 0;
-  const r = Math.max(4, Math.floor(0.015 * Math.max(w, h))), hors = [];
-  points.forEach(([x, y], k) => {
+  const r = Math.max(4, Math.floor(0.015 * Math.max(w, h)));
+  return points.map(([x, y]) => {
     const xi = Math.round(x * f), yi = Math.round(y * f);
-    if (xi < 0 || yi < 0 || xi >= w || yi >= h) { hors.push(k + 1); return; }
+    if (xi < 0 || yi < 0 || xi >= w || yi >= h) return 1;
     let s = 0, n = 0;
     for (let v = Math.max(0, yi - r); v <= Math.min(h - 1, yi + r); v++) for (let u = Math.max(0, xi - r); u <= Math.min(w - 1, xi + r); u++) { s += fond[v * w + u]; n++; }
-    if (s / n > part) hors.push(k + 1);
+    return s / n;
   });
-  return hors;
 }
+export const SEUIL_BORD = 0.05;   // point dont le voisinage touche le noir autour du cercle
+/** Numéros (1..19) des points hors de la photo ou dans le noir autour du champ (aile coupée). */
+export const pointsHorsChamp = (im, points, part = 0.65) => partNoirAutour(im, points).flatMap((v, k) => v > part ? [k + 1] : []);
+/** Numéros des points tout au bord du champ du microscope (aile peut-être coupée juste là) : à vérifier. */
+export const pointsAuBord = (im, points, bas = SEUIL_BORD, haut = 0.65) => partNoirAutour(im, points).flatMap((v, k) => v > bas && v <= haut ? [k + 1] : []);
 
 /** Analyse d'une photo : recadrage sur l'aile, recherche du sens (rotations, miroir) par une
  *  passe rapide, puis les 19 points dans les sens les plus prometteurs. */
-export async function analyserPhoto(im, cadrage, inferer, { maxDouteux = 6, progression = () => {}, recadrage = true } = {}) {
+export async function analyserPhoto(im, cadrage, inferer, { maxDouteux = 6, progression = () => {}, recadrage = true, lente = false } = {}) {
   const cadre = recadrage ? cadrerAile(im) : null;
   const sub = cadre ? sousImage(im, ...cadre) : im, [ox, oy] = cadre ? cadre : [0, 0];
   // l'aile est allongée : si le cadre l'est aussi, seuls les sens qui la couchent sont plausibles
@@ -410,23 +468,55 @@ export async function analyserPhoto(im, cadrage, inferer, { maxDouteux = 6, prog
     if (r.localisee && possible && nd <= 3) break;
     total += 3;
   }
-  const { e, r } = meilleur;
-  const points = desorienter(r.coords, sub.w, sub.h, e.quarts, e.miroir).map(([x, y]) => [x + ox, y + oy]);
-  const res = { points, auto: points.map(p => p.slice()), retournee: e.miroir, largeur: im.w, conf: r.conf };
+  const { e } = meilleur;
+  let r = meilleur.r, miroir = e.miroir;
+  let points = desorienter(r.coords, sub.w, sub.h, e.quarts, e.miroir).map(([x, y]) => [x + ox, y + oy]);
+  if (lente) {
+    // aile non trouvée, coupée ou mélangée avec une voisine : chercher toutes les ailes de la photo
+    const juge = d => {
+      if (!d.localisee) return [0, 0, 0, -19, -19];
+      const f = partNoirAutour(im, d.coords);
+      return [1, f.some(v => v > 0.65) ? 0 : 1, ecartForme(d.coords, cadrage.forme_moyenne) <= SEUIL_FORME && !pointsConfondus(d.coords, cadrage.forme_moyenne).length ? 1 : 0,
+              -f.filter(v => v > SEUIL_BORD && v <= 0.65).length, -d.douteux.filter(Boolean).length];
+    };
+    const assez = nt => nt[0] && nt[1] && nt[2] && nt[3] === 0 && -nt[4] <= maxDouteux;
+    const avant = juge({ ...r, coords: points });
+    if (!assez(avant)) {
+      const trouve = await chercherAileEntiere(im, cadrage, inferer, juge, assez, { progression });
+      if (trouve && meilleureNote(trouve.note, avant)) { r = trouve.res; points = r.coords; miroir = r.miroir; }
+    }
+  }
+  const res = { points, auto: points.map(p => p.slice()), retournee: miroir, largeur: im.w, conf: r.conf };
   if (!r.localisee) return { ...res, statut: "non_trouvee", douteux: points.map(() => true), ecartee: true, raison: "aile non trouvée sur la photo" };
   const hors = pointsHorsChamp(im, points);
   if (hors.length)              // aile coupée par le bord de la photo ou du champ du microscope
     return { ...res, statut: "auto", douteux: points.map((_, k) => hors.includes(k + 1) || r.douteux[k]), ecartee: true,
              raison: `aile incomplète : point${hors.length > 1 ? "s" : ""} ${hors.join(", ")} hors du champ de la photo` };
-  if (!meilleur.note[1])        // points répartis sur deux ailes qui se touchent, ou aile coupée
+  if (ecartForme(points, cadrage.forme_moyenne) > SEUIL_FORME)   // points répartis sur deux ailes qui se touchent, ou aile coupée
     return { ...res, statut: "auto", douteux: points.map(() => true), ecartee: true,
              raison: "19 points sur 19 à vérifier (les points ne forment pas une aile : plusieurs ailes qui se touchent, ou aile coupée ?)" };
-  const nd = r.douteux.filter(Boolean).length;
-  return { ...res, statut: "auto", douteux: r.douteux, ecartee: nd > maxDouteux,
+  const paires = pointsConfondus(points, cadrage.forme_moyenne);
+  if (paires.length) {          // 16, 17, 18 entassés : base de l'aile coupée par le bord du cercle
+    const douteux = r.douteux.map((d, k) => d || paires.some(([i, j]) => k === i - 1 || k === j - 1));
+    return { ...res, statut: "auto", douteux, ecartee: true,
+             raison: `${douteux.filter(Boolean).length} points sur 19 à vérifier (points ${paires.slice(0, 3).map(([i, j]) => `${i} et ${j}`).join(", ")} confondus : base ou bout de l'aile coupé ?)` };
+  }
+  const bord = pointsAuBord(im, points);           // tout au bord du cercle : l'aile y est peut-être coupée
+  const douteux = r.douteux.map((d, k) => d || bord.includes(k + 1)), nd = douteux.filter(Boolean).length;
+  return { ...res, statut: "auto", douteux, ecartee: nd > maxDouteux,
            raison: nd > maxDouteux ? `${nd} points sur 19 à vérifier (aile coupée, floue, abîmée ou mal éclairée ?)` : "" };
 }
 
 /** Sens de l'aile d'après ses points (aile gauche ou photo retournée) ; null si on ne peut trancher. */
+export const SEUIL_CONFONDUS = 0.3;   // deux points 3 fois plus proches que d'habitude (3 ailes sur 9 548 de référence)
+/** Paires de points (1..19) beaucoup plus proches que dans la forme moyenne (distances rapportées à la
+ *  longueur de l'aile) : base ou bout de l'aile coupé par le bord du cercle, les points s'y entassent. */
+export function pointsConfondus(points, formeMoyenne, seuil = SEUIL_CONFONDUS) {
+  const n = points.length, lp = plusGrandeDistance(points) || 1, lf = plusGrandeDistance(formeMoyenne), res = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++)
+    if ((dist(points[i], points[j]) / lp) / (dist(formeMoyenne[i], formeMoyenne[j]) / lf) < seuil) res.push([i + 1, j + 1]);
+  return res;
+}
 export const SEUIL_FORME = 0.15;   // au-delà : 19 points qui ne forment pas une aile (référence : maximum 0,08)
 /** Écart entre les 19 points et la forme moyenne d'une aile (taille, position, rotation et sens retirés),
  *  rapporté à la taille de l'aile. Points répartis sur deux ailes qui se touchent : environ 0,5. */

@@ -1,0 +1,110 @@
+LICENCE D'UTILISATION D'APIMORPHO
+© 2026 L'Abeille Namuroise — https://www.labeillenamuroise.be/
+Tous droits réservés, sauf ce qui est accordé ci-dessous.
+
+(English and Dutch versions below. The French version prevails.
+ Engelse en Nederlandse versie hieronder. De Franse versie heeft voorrang.)
+
+ApiMorpho (le programme pour ordinateur, la version téléphone, les modèles de détection des
+points, le classifieur, les textes et les images qui les accompagnent) est la propriété de
+L'Abeille Namuroise. En installant ou en utilisant ApiMorpho, vous acceptez la présente licence.
+
+1. CE QUE VOUS POUVEZ FAIRE, GRATUITEMENT
+   - Utiliser ApiMorpho pour vos ruches, votre association, l'enseignement ou une recherche
+     non commerciale.
+   - L'installer sur vos propres appareils et en garder des copies de sauvegarde.
+   - Publier et partager librement vos résultats (verdicts, rapports, points des ailes), en
+     indiquant qu'ils ont été obtenus avec ApiMorpho.
+
+2. CE QUI DEMANDE L'ACCORD ÉCRIT DE L'ABEILLE NAMUROISE
+   - Distribuer ApiMorpho à d'autres personnes, le mettre en téléchargement ou l'héberger :
+     envoyez-les plutôt vers https://www.labeillenamuroise.be/, ou demandez-nous l'autorisation.
+   - Le vendre, le louer, ou l'inclure dans un produit ou un service payant.
+   - Le modifier, le traduire, le décompiler ou le désassembler.
+   - Extraire ses modèles (fichiers .onnx, classifieur), les réutiliser dans un autre logiciel
+     ou s'en servir pour en entraîner un autre.
+   - Retirer ou modifier le nom ApiMorpho, cette licence ou les mentions de droits d'auteur.
+   Ces interdictions ne vous retirent aucun droit que la loi vous garantit expressément
+   (par exemple la décompilation nécessaire à l'interopérabilité).
+
+3. LOGICIELS ET DONNÉES DE TIERS
+   ApiMorpho contient des logiciels libres et a été construit à partir de données publiées par
+   d'autres (Nawrocka et al. 2018, CC BY 4.0 ; Oleksa et al. 2023, domaine public ; Machlowska
+   et al. 2026, ODbL 1.0 ; ONNX Runtime, licence MIT ; etc.). Ces éléments restent soumis à leur
+   propre licence, reproduite ou citée dans LICENCES.txt. La présente licence ne restreint pas
+   les droits qu'elles vous donnent sur ces éléments.
+
+4. VOS PHOTOS ET VOS DONNÉES
+   Vos photos sont traitées sur votre ordinateur ou votre téléphone ; ApiMorpho ne les envoie
+   nulle part. Seul le bouton « Exporter mes corrections » prépare, si vous le décidez, un
+   courriel à L'Abeille Namuroise ; ce que vous envoyez ainsi peut servir à améliorer le
+   placement automatique des points.
+
+5. AUCUNE GARANTIE
+   ApiMorpho est un outil d'orientation fondé sur la forme de l'aile, pas un test génétique.
+   Il est fourni gratuitement et « tel quel », sans garantie d'exactitude ni d'adéquation à un
+   usage particulier (sélection, achat ou vente de reines, certification, etc.). Dans la mesure
+   permise par la loi, L'Abeille Namuroise n'est pas responsable des décisions prises sur la base
+   de ses résultats ni des dommages liés à son utilisation.
+
+6. FIN DE LA LICENCE
+   Si vous ne respectez pas cette licence, elle prend fin automatiquement : vous devez alors
+   cesser d'utiliser ApiMorpho et en effacer les copies.
+
+7. DROIT APPLICABLE
+   Cette licence est soumise au droit belge.
+
+Contact : l.abeille.namuroise@gmail.com
+
+
+==============================================================================================
+APIMORPHO LICENCE (English translation)
+© 2026 L'Abeille Namuroise — https://www.labeillenamuroise.be/ — All rights reserved except as
+granted below.
+
+1. You may, free of charge: use ApiMorpho for your own hives, your association, teaching or
+   non-commercial research; install it on your own devices and keep backup copies; publish and
+   share your results freely, stating that they were obtained with ApiMorpho.
+2. The written permission of L'Abeille Namuroise is required to: distribute, upload or host
+   ApiMorpho (please point people to https://www.labeillenamuroise.be/ instead); sell, rent or
+   include it in a paid product or service; modify, translate, decompile or disassemble it;
+   extract its models (.onnx files, classifier), reuse them in other software or use them to
+   train other software; remove or change the ApiMorpho name, this licence or copyright notices.
+   This does not take away any right the law expressly grants you.
+3. Third-party software and data keep their own licences (see LICENCES.txt); this licence does
+   not restrict the rights they give you.
+4. Your photos are processed on your own device and are not sent anywhere, except what you
+   choose to send with "Export my corrections".
+5. ApiMorpho is a guidance tool based on wing shape, not a genetic test. It is provided free of
+   charge, "as is", without warranty; to the extent permitted by law, L'Abeille Namuroise is not
+   liable for decisions based on its results or for damage arising from its use.
+6. This licence ends automatically if you do not comply with it.
+7. Belgian law applies.
+
+
+==============================================================================================
+LICENTIE VAN APIMORPHO (Nederlandse vertaling)
+© 2026 L'Abeille Namuroise — https://www.labeillenamuroise.be/ — Alle rechten voorbehouden,
+behalve wat hieronder wordt toegestaan.
+
+1. U mag, kosteloos: ApiMorpho gebruiken voor uw eigen bijenkasten, uw vereniging, onderwijs of
+   niet-commercieel onderzoek; het op uw eigen toestellen installeren en reservekopieën bewaren;
+   uw resultaten vrij publiceren en delen, met vermelding dat ze met ApiMorpho verkregen zijn.
+2. Schriftelijke toestemming van L'Abeille Namuroise is nodig om: ApiMorpho te verspreiden, aan
+   te bieden om te downloaden of te hosten (verwijs mensen liever naar
+   https://www.labeillenamuroise.be/); het te verkopen, te verhuren of op te nemen in een betaald
+   product of een betaalde dienst; het te wijzigen, te vertalen, te decompileren of te
+   disassembleren; de modellen (.onnx-bestanden, classifier) eruit te halen, in andere software
+   te gebruiken of er andere software mee te trainen; de naam ApiMorpho, deze licentie of de
+   auteursrechtvermeldingen te verwijderen of te wijzigen. Dit ontneemt u geen enkel recht dat
+   de wet u uitdrukkelijk toekent.
+3. Software en gegevens van derden behouden hun eigen licentie (zie LICENCES.txt); deze licentie
+   beperkt de rechten die zij u geven niet.
+4. Uw foto's worden op uw eigen toestel verwerkt en nergens naartoe gestuurd, behalve wat u zelf
+   verstuurt met „Mijn correcties exporteren”.
+5. ApiMorpho is een oriënterend hulpmiddel op basis van de vleugelvorm, geen genetische test. Het
+   wordt kosteloos en „zoals het is” geleverd, zonder garantie; voor zover de wet het toelaat, is
+   L'Abeille Namuroise niet aansprakelijk voor beslissingen op basis van de resultaten of voor
+   schade door het gebruik ervan.
+6. Deze licentie eindigt automatisch als u ze niet naleeft.
+7. Het Belgische recht is van toepassing.

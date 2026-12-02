@@ -160,13 +160,15 @@ main{max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-le
         <li>Téléphone bien parallèle à l'aile : une photo prise de biais étire l'aile et fausse le verdict.</li>
         <li>Photo nette et bien éclairée ; l'aile doit mesurer au moins 600 à 800 pixels de long (rapprochez-vous, une lentille macro aide).</li>
         <li>Une aile par photo, ou une planche de plusieurs ailes bien séparées (une demi-largeur d'aile entre elles) : l'appli les repère et les découpe. Il faut alors au moins 600 à 800 pixels sur la longueur de chaque aile.</li>
+        <li>Au microscope, quand plusieurs ailes se chevauchent et que certaines sont coupées par le bord du cercle : si les points tombent sur une aile coupée, menu ⋯ de l'aile, « Chercher l'aile entière » (une à quelques minutes), ou menu ⋯ de la colonie pour toutes les photos écartées.</li>
       </ol>
       <h3 style="margin-top:18px">Les 19 points</h3>
       <img class="reperes-img" src="ressources/reperes.jpg" alt="Aile antérieure avec les 19 jonctions de nervures numérotées" loading="lazy">
     </aside>
   </div>
-  <p class="apropos">ApiMorpho 1.03, version téléphone 10, essai. Outil d'orientation, pas un test génétique : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera).<br>
+  <p class="apropos">ApiMorpho 1.03, version téléphone 11 (aile entière au microscope), essai. Outil d'orientation, pas un test génétique : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera).<br>
   Références : Nawrocka A., Kandemir İ., Fuchs S., Tofilski A. (2018), Apidologie 49:172–184, CC BY 4.0. Détection des points entraînée notamment sur Oleksa A. et al. (2023), GigaScience 12:giad019, et Machlowska et al. (2026), Zenodo 10.5281/zenodo.18845767 (ODbL 1.0). Calcul : ONNX Runtime.<br>
+  Gratuit pour un usage personnel, associatif, d'enseignement ou de recherche non commerciale ; distribution, vente, modification ou extraction des modèles : accord écrit de L'Abeille Namuroise (<a href="LICENCE.txt">licence</a>).<br>
   © 2026 L'Abeille Namuroise — <a href="https://www.labeillenamuroise.be/">www.labeillenamuroise.be</a></p>
 </main>
 
@@ -448,10 +450,10 @@ async function traiterFile() {
       a.statut = "analyse"; a.progres = 0; rendre();
       try {
         const g = (await lirePhoto(a.image, { fichiers: false })).gris;
-        const r = await m.analyserPhoto(m.normaliser(g), cadrage, inferer, { progression: (i, n) => { a.progres = i / n; dessinerRayon(); } });
+        const r = await m.analyserPhoto(m.normaliser(g), cadrage, inferer, { lente: !!a.lente, progression: (i, n) => { a.progres = i / n; dessinerRayon(); } });
         Object.assign(a, { points: r.points, auto: r.auto, retournee: r.retournee, largeur: r.largeur, conf: r.conf, douteux: r.douteux, statut: r.statut, ecartee: r.ecartee, raison: r.raison });
       } catch (e) { a.statut = "a_analyser"; a.raison = "analyse impossible : " + e.message; }
-      delete a.progres; sauver(col); rendre();
+      delete a.progres; delete a.lente; sauver(col); rendre();
       if (ed.aile === a) { if (ed.manuel && !ed.manuel.pts.length && a.points) ed.manuel = null; vue(); }
     }
     file.shift();
@@ -807,7 +809,8 @@ $("edMenu").addEventListener("click", () => {
     <button class="bt" data-m="gris">${gris ? "Afficher la photo en couleur" : "Afficher la photo en gris"}</button>
     <button class="bt" data-m="manuel">Placer les 19 points à la main</button>
     ${a.auto && a.points ? `<button class="bt" data-m="auto">Remettre les points automatiques</button>` : ""}
-    ${moteur.statut === "pret" ? `<button class="bt" data-m="relancer">Relancer la détection automatique</button>` : ""}
+    ${moteur.statut === "pret" ? `<button class="bt" data-m="relancer">Relancer la détection automatique</button>
+    <button class="bt" data-m="lente">Chercher l'aile entière (lent, microscope)</button>` : ""}
     <button class="bt rouge" data-m="supprimer">Supprimer cette photo</button><button class="bt" data-fermer>Fermer</button>`, c => c.addEventListener("click", e => {
     const b = e.target.closest("[data-m]");
     if (!b) return;
@@ -817,6 +820,7 @@ $("edMenu").addEventListener("click", () => {
     else if (act === "manuel") { ed.manuel = { pts: [], rot: 0, mir: false }; ed.sel = -1; vue(); }
     else if (act === "auto") modifier(a => { a.points = a.auto.map(p => p.slice()); a.statut = "auto"; ed.manuel = null; vue(); });
     else if (act === "relancer") { a.statut = "a_analyser"; file.push([etat.colId, a.id]); traiterFile(); majEditeur(); toast("Détection relancée."); }
+    else if (act === "lente") { a.statut = "a_analyser"; a.lente = true; file.push([etat.colId, a.id]); traiterFile(); majEditeur(); toast("Recherche de l'aile entière : une à quelques minutes."); }
     else if (act === "supprimer") feuille(`<h3>Supprimer la photo ${ed.idx + 1} ?</h3><p>${esc(a.nom)} sera retirée de la colonie.</p><button class="bt rouge" data-ok>Supprimer</button><button class="bt" data-fermer>Annuler</button>`, c2 => c2.querySelector("[data-ok]").addEventListener("click", () => {
       const col = colonie(); col.ailes.splice(ed.idx, 1); sauver(col); fermerFeuille();
       if (col.ailes.length) { ed.aile = null; ouvrirAile(Math.min(ed.idx, col.ailes.length - 1)); } else fermerEditeur();
@@ -938,6 +942,7 @@ $("menuCol").addEventListener("click", () => {
   feuille(`<h3>${esc(col.nom)}</h3>
     <button class="bt plein" data-m="resume">Copier le résumé</button>
     <button class="bt" data-m="validerTout">Valider les points de toute la colonie…</button>
+    ${moteur.statut === "pret" ? `<button class="bt" data-m="lentes">Chercher l'aile entière sur les photos écartées (lent, microscope)</button>` : ""}
     <button class="bt" data-m="csv">Copier les points (format ApiMorpho PC)</button>
     <button class="bt" data-m="renommer">Renommer</button>
     <button class="bt rouge" data-m="supprimer">Supprimer la colonie</button><button class="bt" data-fermer>Fermer</button>`, c => c.addEventListener("click", e => {
@@ -946,6 +951,14 @@ $("menuCol").addEventListener("click", () => {
     const act = b.dataset.m;
     if (act === "resume") { fermerFeuille(); copier(resume(col), "Résumé de la colonie"); }
     else if (act === "validerTout") validerTout(col);
+    else if (act === "lentes") {
+      // photos écartées par la détection (pas celles écartées à la main ni corrigées)
+      const L = col.ailes.filter(a => a.ecartee && a.statut !== "a_analyser" && a.statut !== "analyse" && a.raison !== "écartée à la main" && !["corrigee", "manuel", "validee"].includes(a.statut));
+      for (const a of L) { a.statut = "a_analyser"; a.lente = true; file.push([col.id, a.id]); }
+      fermerFeuille();
+      if (L.length) { sauver(col); rendre(); traiterFile(); toast(`${L.length} photo${L.length > 1 ? "s" : ""} : une à quelques minutes chacune.`); }
+      else toast("Aucune photo écartée par la détection.");
+    }
     else if (act === "csv") { fermerFeuille(); copier(csvPoints(col), "Points (apimorpho_points.csv)"); }
     else if (act === "renommer") feuille(`<h3>Renommer</h3><input id="nomCol" value="${esc(col.nom)}" autocomplete="off"><button class="bt plein" data-ok>Enregistrer</button><button class="bt" data-fermer>Annuler</button>`, c2 => {
       const i = c2.querySelector("input"); i.focus();
