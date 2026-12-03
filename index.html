@@ -17,7 +17,7 @@
    COLOUR blanc / nuit brun-noir, bande miel #f5b301, encre propolis, rouge pour les points à vérifier
    TYPE   Archivo 800 pour les titres + Atkinson Hyperlegible pour le texte
    LAYOUT téléphone : bande, verdict, rayon, ailes, barre d'action collée en bas ; large : verdict et rayon à gauche, ailes à droite */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15120d);--ink:light-dark(#1c1407,#f3ecdf);--doux:light-dark(#6b5f4d,#b3a790);--pan:light-dark(#f5f1ea,#211c15);--trait:light-dark(#e2d9c8,#3d3529);--miel:#f5b301;--miel-f:#c98a00;--cire:light-dark(#fff1c2,#3a2f17);--rouge:light-dark(#c62218,#ff6b5e);--ok:light-dark(#1f6f3a,#7fd39b);--mel:light-dark(#24201a,#6b6152);--car:light-dark(#8a5a00,#b7791f);--lig:#d9a400;--cau:light-dark(#6e7a84,#a3b4c1);--cau-t:light-dark(#fff,#1c1407);--bord-cel:light-dark(#ffffff,#15120d)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15120d);--ink:light-dark(#1c1407,#f3ecdf);--doux:light-dark(#6b5f4d,#b3a790);--pan:light-dark(#f5f1ea,#211c15);--trait:light-dark(#e2d9c8,#3d3529);--miel:#f5b301;--miel-f:#c98a00;--cire:light-dark(#fff1c2,#3a2f17);--rouge:light-dark(#c62218,#ff6b5e);--ok:light-dark(#1f6f3a,#7fd39b);--mel:light-dark(#24201a,#6b6152);--car:light-dark(#8a5a00,#b7791f);--lig:#d9a400;--cau:light-dark(#6e7a84,#a3b4c1);--cau-t:light-dark(#fff,#1c1407);--buc:light-dark(#1f6f8b,#5fb3cf);--buc-t:light-dark(#fff,#1c1407);--bord-cel:light-dark(#ffffff,#15120d)}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -166,7 +166,7 @@ main{max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-le
       <img class="reperes-img" src="ressources/reperes.jpg" alt="Aile antérieure avec les 19 jonctions de nervures numérotées" loading="lazy">
     </aside>
   </div>
-  <p class="apropos">ApiMorpho 1.03, version téléphone 11 (aile entière au microscope), essai. Outil d'orientation, pas un test génétique : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera).<br>
+  <p class="apropos">ApiMorpho 1.03, version téléphone 13 (modèle microscope), essai. Outil d'orientation, pas un test génétique : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera).<br>
   Références : Nawrocka A., Kandemir İ., Fuchs S., Tofilski A. (2018), Apidologie 49:172–184, CC BY 4.0. Détection des points entraînée notamment sur Oleksa A. et al. (2023), GigaScience 12:giad019, et Machlowska et al. (2026), Zenodo 10.5281/zenodo.18845767 (ODbL 1.0). Calcul : ONNX Runtime.<br>
   Gratuit pour un usage personnel, associatif, d'enseignement ou de recherche non commerciale ; distribution, vente, modification ou extraction des modèles : accord écrit de L'Abeille Namuroise (<a href="LICENCE.txt">licence</a>).<br>
   © 2026 L'Abeille Namuroise — <a href="https://www.labeillenamuroise.be/">www.labeillenamuroise.be</a></p>
@@ -218,9 +218,9 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const pousser = h => { try { if (location.hash !== h) history.pushState(null, "", h); } catch {} };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const MAX_COTE = 3000, VIGNETTE = 360, NON_UTILISE = 13;   // le point 14 ne sert ni au classement ni aux indices
-const NOMS = { mellifera: "mellifera", carnica: "carnica", ligustica: "ligustica", caucasia: "caucasia" };
-const COUL = { mellifera: "var(--mel)", carnica: "var(--car)", ligustica: "var(--lig)", caucasia: "var(--cau)" };
-const TEXTE_SUR = { mellifera: "#fff", carnica: "#fff", ligustica: "#1c1407", caucasia: "var(--cau-t)" };
+const NOMS = { mellifera: "mellifera", carnica: "carnica", ligustica: "ligustica", caucasia: "caucasia", buckfast: "Buckfast" };
+const COUL = { mellifera: "var(--mel)", carnica: "var(--car)", ligustica: "var(--lig)", caucasia: "var(--cau)", buckfast: "var(--buc)" };
+const TEXTE_SUR = { mellifera: "#fff", carnica: "#fff", ligustica: "#1c1407", caucasia: "var(--cau-t)", buckfast: "var(--buc-t)" };
 const INDICES = { CI: "Indice cubital", HI: "Indice hantel", DsA: "Transfert discoïdal" };
 
 let clf = null, cadrage = null, travailleur = null, nInf = 0, occupe = false;
@@ -535,7 +535,7 @@ function rendreColonie(col) {
   } else {
     const coul = m.couleurVerdict(v.niveau, v.prediction);
     h = `<h2>${esc(v.titre)}</h2><span class="puce" style="background:${coul}">${esc(v.verdict[0].toUpperCase() + v.verdict.slice(1))}</span>`;
-    h2 = `<p class="explic" style="margin-top:12px">${esc(m.EXPLICATIONS[v.niveau])}${v.niveau !== "hybride" && v.prediction === "mellifera" && v.lignees.C > 0 && ["typique", "proche", "probable"].includes(v.niveau) ? ` Ailes de type carnica / ligustica : ${f0(100 * v.lignees.C)} %.` : ""}</p>
+    h2 = `<p class="explic" style="margin-top:12px">${esc(m.EXPLICATIONS[v.cle_explication || v.niveau])}${v.niveau !== "hybride" && v.prediction === "mellifera" && v.lignees.C > 0 && ["typique", "proche", "probable"].includes(v.niveau) ? ` Ailes de type carnica / ligustica : ${f0(100 * v.lignees.C)} %.` : ""}${v.niveau !== "hybride" && v.prediction === "mellifera" && v.lignees.B > 0 && ["typique", "proche", "probable"].includes(v.niveau) ? ` Ailes de type Buckfast : ${f0(100 * v.lignees.B)} %.` : ""}</p>
       ${v.ailes_aberrantes && v.ailes_aberrantes.length ? `<p class="alerte">Forme très différente du reste de la colonie, à revérifier : ${v.ailes_aberrantes.slice(0, 6).map(x => `aile ${col.ailes.indexOf(x.aile) + 1} (point ${x.point})`).join(", ")}${v.ailes_aberrantes.length > 6 ? " …" : ""}.</p>` : ""}
       ${v.avertissement ? `<p class="alerte">Moins de 10 ailes : verdict peu sûr, analysez-en 10 à 20.</p>` : ""}
       ${v.photos_etirees ? `<p class="alerte">Ailes plus étirées que 95 % des colonies de référence (${v.etirement.toFixed(3).replace(".", ",")} pour ≤ ${v.seuil_etirement.toFixed(3).replace(".", ",")}) : photos peut-être prises de biais. Reprenez-les bien à plat, téléphone parallèle à l'aile.</p>` : ""}`;

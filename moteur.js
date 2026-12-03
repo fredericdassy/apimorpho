@@ -19,10 +19,14 @@ export function grisMin(rgba, w, h) {
 
 /** Bandes noires de remplissage sur les bords (lignes / colonnes presque toutes noires). */
 export function bandesNoires(im, seuil = 6, part = 0.97) {
+  return bandesBord(im, v => v <= seuil, part);
+}
+/** Lignes et colonnes, à partir des bords, où presque tous les pixels vérifient test(valeur). */
+function bandesBord(im, test, part = 0.97) {
   const { w, h, d } = im;
   const lig = new Float64Array(h), col = new Float64Array(w);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (d[y * w + x] <= seuil) { lig[y]++; col[x]++; }
+    if (test(d[y * w + x])) { lig[y]++; col[x]++; }
   }
   const selL = Array.from(lig, v => v / w >= part), selC = Array.from(col, v => v / h >= part);
   const bornes = sel => { let i = 0; while (i < sel.length && sel[i]) i++; let j = sel.length; while (j > i && sel[j - 1]) j--; return [i, j]; };
@@ -348,6 +352,14 @@ export function cadrerAile(im, cote = 320, seuil = 165) {
   return [X0, Y0, X1, Y1];
 }
 
+/** Aile placée dans la photo retournée -> même aile dans l'autre sens (symétrie autour de son grand axe). */
+function retournerSurAxe(q, largeur) {
+  const p = q.map(([x, y]) => [largeur - 1 - x, y]), c = moyenne2(p), X = p.map(([x, y]) => [x - c[0], y - c[1]]);
+  let sxx = 0, sxy = 0, syy = 0;
+  for (const [x, y] of X) { sxx += x * x; sxy += x * y; syy += y * y; }
+  const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), u = [Math.cos(ang), Math.sin(ang)];   // grand axe
+  return X.map(([x, y]) => { const s = x * u[0] + y * u[1]; return [c[0] + 2 * s * u[0] - x, c[1] + 2 * s * u[1] - y]; });
+}
 const meilleureNote = (a, b) => { const i = a.findIndex((v, k) => v !== b[k]); return i >= 0 && a[i] > b[i]; };
 
 /** Recherche lente (detecter_partout d'ApiMorpho PC) : photo tournée par pas de 45° (et retournée),
@@ -381,16 +393,19 @@ export async function chercherAileEntiere(im, cadrage, inferer, juge, assez, { m
         if (!Mp || ret.length < minPoints) continue;     // seuil bas : une aile vue de loin parmi d'autres
         const co = Ri ? appliquer(Ri, cr) : cr;          // photo non tournée (encore retournée si miroir)
         // aile droite ou gauche ? on la mesure dans le sens où elle a été vue, puis dans l'autre
+        const [M0, ret0] = estimerPose(co, r.conf, cadrage);
+        if (!M0 || ret0.length < minPoints) continue;
         for (const sens of [miroir, !miroir]) {
-          const pts = sens === miroir ? co : miroirPts(co);
-          const [M, ret2] = estimerPose(pts, r.conf, cadrage);
-          if (!M || ret2.length < minPoints) continue;
+          // autre sens : même place, même taille, même grand axe, aile retournée autour de cet axe
+          const M = sens === miroir ? M0 : similitude(cadrage.forme_moyenne, retournerSurAxe(appliquer(M0, cadrage.forme_moyenne), w0));
+          const pts = sens === miroir ? co : appliquer(M, cadrage.forme_moyenne);
+          const confDepart = sens === miroir ? r.conf : pts.map(() => 1);
           const forme = appliquer(M, cadrage.forme_moyenne);
           let centre = moyenne2(forme);
           if (sens) centre = [w0 - 1 - centre[0], centre[1]];
           const rayon = 0.1 * plusGrandeDistance(forme);   // ailes qui se chevauchent : centres parfois proches
           if (essayees[sens].some(e => dist(centre, e) < rayon)) continue;
-          const d = await detecterAuto(sens ? retournee : im, cadrage, inferer, { depart: { coords: pts, conf: r.conf }, minRetenus: minPoints, zoom: false });
+          const d = await detecterAuto(sens ? retournee : im, cadrage, inferer, { depart: { coords: pts, conf: confDepart }, minRetenus: minPoints, zoom: false });
           const coords = sens ? miroirPts(d.coords) : d.coords;
           essayees[sens].push(centre, moyenne2(coords));
           const res = { ...d, coords, miroir: sens }, note = juge(res);
@@ -405,10 +420,15 @@ export async function chercherAileEntiere(im, cadrage, inferer, juge, assez, { m
 /** Pour chaque point, part du voisinage occupée par le noir autour du champ du microscope (1 : hors
  *  de la photo). im : photo normalisée. Le noir est une grande zone sombre reliée au bord de la photo ;
  *  les nervures, fines, sont effacées par une ouverture ; une tache sombre dans l'aile ne touche pas le bord. */
-export function partNoirAutour(im, points, seuil = 45) {
+export function partNoirAutour(im, points, seuil = 60) {   // 60 : le noir du microscope, normalisé, va jusqu'à 45-50
   const f = Math.min(1, 800 / Math.max(im.w, im.h)), w = Math.max(1, Math.round(im.w * f)), h = Math.max(1, Math.round(im.h * f));
   const p = f < 1 ? redimAire(im, w, h) : im, noir = new Uint8Array(w * h);
+  // normaliser a repeint en couleur de fond (218) les lignes et colonnes entièrement noires du bord
+  // (au-dessus et au-dessous du cercle du microscope) : elles comptent comme noir
+  const remplies = bandesBord(im, v => v === 218);
   for (let i = 0; i < noir.length; i++) noir[i] = p.d[i] < seuil ? 1 : 0;
+  if (remplies) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
+    if (remplies[Math.min(im.h - 1, Math.trunc(y / f)) * im.w + Math.min(im.w - 1, Math.trunc(x / f))]) noir[y * w + x] = 1;
   const rk = Math.max(4.5, 0.015 * Math.min(w, h));
   const ouvert = dilaterDisque(eroderDisque(noir, w, h, rk), w, h, rk);
   const { etiq } = etiqueter(ouvert, w, h), auBord = new Set();
@@ -476,7 +496,7 @@ export async function analyserPhoto(im, cadrage, inferer, { maxDouteux = 6, prog
     const juge = d => {
       if (!d.localisee) return [0, 0, 0, -19, -19];
       const f = partNoirAutour(im, d.coords);
-      return [1, f.some(v => v > 0.65) ? 0 : 1, ecartForme(d.coords, cadrage.forme_moyenne) <= SEUIL_FORME && !pointsConfondus(d.coords, cadrage.forme_moyenne).length ? 1 : 0,
+      return [1, f.some(v => v > 0.65) ? 0 : 1, ecartForme(d.coords, cadrage.forme_moyenne) <= SEUIL_FORME && !pointsConfondus(d.coords, cadrage.forme_moyenne).some(([i, j]) => j >= 16) ? 1 : 0,
               -f.filter(v => v > SEUIL_BORD && v <= 0.65).length, -d.douteux.filter(Boolean).length];
     };
     const assez = nt => nt[0] && nt[1] && nt[2] && nt[3] === 0 && -nt[4] <= maxDouteux;
@@ -495,14 +515,16 @@ export async function analyserPhoto(im, cadrage, inferer, { maxDouteux = 6, prog
   if (ecartForme(points, cadrage.forme_moyenne) > SEUIL_FORME)   // points répartis sur deux ailes qui se touchent, ou aile coupée
     return { ...res, statut: "auto", douteux: points.map(() => true), ecartee: true,
              raison: "19 points sur 19 à vérifier (les points ne forment pas une aile : plusieurs ailes qui se touchent, ou aile coupée ?)" };
-  const paires = pointsConfondus(points, cadrage.forme_moyenne);
+  // points confondus à la base ou au bout de l'aile (16 à 19) : aile coupée par le bord du cercle ;
+  // ailleurs (12 et 13, 9 et 10…), plutôt un point mal placé : il passe simplement en rouge
+  const toutes = pointsConfondus(points, cadrage.forme_moyenne), paires = toutes.filter(([i, j]) => j >= 16);
   if (paires.length) {          // 16, 17, 18 entassés : base de l'aile coupée par le bord du cercle
     const douteux = r.douteux.map((d, k) => d || paires.some(([i, j]) => k === i - 1 || k === j - 1));
     return { ...res, statut: "auto", douteux, ecartee: true,
              raison: `${douteux.filter(Boolean).length} points sur 19 à vérifier (points ${paires.slice(0, 3).map(([i, j]) => `${i} et ${j}`).join(", ")} confondus : base ou bout de l'aile coupé ?)` };
   }
   const bord = pointsAuBord(im, points);           // tout au bord du cercle : l'aile y est peut-être coupée
-  const douteux = r.douteux.map((d, k) => d || bord.includes(k + 1)), nd = douteux.filter(Boolean).length;
+  const douteux = r.douteux.map((d, k) => d || bord.includes(k + 1) || toutes.some(([i, j]) => k === i - 1 || k === j - 1)), nd = douteux.filter(Boolean).length;
   return { ...res, statut: "auto", douteux, ecartee: nd > maxDouteux,
            raison: nd > maxDouteux ? `${nd} points sur 19 à vérifier (aile coupée, floue, abîmée ou mal éclairée ?)` : "" };
 }
@@ -702,16 +724,18 @@ export function resumer(valeurs) {
 }
 
 // ------------------------------------------------------------ verdict nuancé
-const LIGNEES = { mellifera: "M", carnica: "C", ligustica: "C", caucasia: "O" };
+// B = Buckfast : lignée d'élevage, seulement si le classifieur a une classe « buckfast »
+const LIGNEES = { mellifera: "M", carnica: "C", ligustica: "C", caucasia: "O", buckfast: "B" };
 export const EXPLICATIONS = {
   typique: "Forme typique de cette sous-espèce.",
   proche: "Un peu au-delà du seuil : probablement cette sous-espèce, à confirmer (plus d'ailes, photos à vérifier, légère hybridation possible).",
   probable: "Presque toutes les ailes et les trois indices classiques désignent cette sous-espèce, mais la forme d'ensemble s'écarte des colonies de référence : photos un peu déformées (prises de biais ?) ou population locale différente des références. À confirmer.",
   hybride: "Les ailes se partagent entre la lignée M (mellifera) et la lignée C (carnica, ligustica) : croisement probable (une Buckfast donne aussi ce résultat). Seul un test génétique peut le confirmer avec certitude.",
+  hybride_buckfast: "Les ailes se partagent entre le type mellifera et le type Buckfast : croisement probable avec des abeilles Buckfast. Seul un test génétique peut le confirmer avec certitude.",
   hors: "Ne ressemble à aucune des 4 sous-espèces de référence : hybride, Buckfast, autre sous-espèce, ou photos à revoir.",
 };
 export function partsLignees(votes) {
-  const n = Object.values(votes).reduce((a, b) => a + b, 0), p = { M: 0, C: 0, O: 0 };
+  const n = Object.values(votes).reduce((a, b) => a + b, 0), p = { M: 0, C: 0, O: 0, B: 0 };
   for (const [s, k] of Object.entries(votes)) p[LIGNEES[s] || "O"] += n ? k / n : 0;
   return p;
 }
@@ -724,8 +748,8 @@ export function nuancer(v, indices) {
   const k = v.prediction, n = Object.values(v.votes).reduce((a, b) => a + b, 0), parts = partsLignees(v.votes);
   v.lignees = parts; v.niveau_base = v.niveau;
   v.verdict = { typique: k, proche: `proche de ${k} (à confirmer)` }[v.niveau] || "hors référence";
-  if (n && parts.M >= 0.2 && parts.C >= 0.2 && parts.O <= 0.1) {
-    v.niveau = "hybride"; v.verdict = "probable hybride (mellifera × carnica/ligustica)";
+  if (n && parts.M >= 0.2 && parts.C + parts.B >= 0.2 && parts.O <= 0.1) {   // Buckfast comptée avec la lignée C
+    v.niveau = "hybride"; v.verdict = parts.B > parts.C ? "probable hybride (mellifera × Buckfast)" : "probable hybride (mellifera × carnica/ligustica)";
   } else if (v.niveau === "hors" && n) {
     const unanime = (v.votes[k] || 0) / n >= 0.8 && (v.probas[k] || 0) >= 0.75;
     const indOk = !!indices && k in REFERENCES && ["CI", "HI", "DsA"].every(c => compatible(k, c, indices[c].moyenne));
@@ -734,14 +758,19 @@ export function nuancer(v, indices) {
   }
   const m = 100 * (v.votes.mellifera || 0) / (n || 1);
   v.titre = `Mellifera ${m.toFixed(0)} % · autres sous-espèces ${(100 - m).toFixed(0)} %`;
-  v.explication = v.verdict[0].toUpperCase() + v.verdict.slice(1) + " — " + EXPLICATIONS[v.niveau];
+  v.cle_explication = v.niveau === "hybride" && parts.B > parts.C ? "hybride_buckfast" : v.niveau;
+  v.explication = v.verdict[0].toUpperCase() + v.verdict.slice(1) + " — " + EXPLICATIONS[v.cle_explication];
   v.photos_etirees = "etirement" in v && v.etirement > v.seuil_etirement;
   if (v.photos_etirees) v.explication += " Ailes plus étirées que 95 % des colonies de référence : photos peut-être prises de biais. Si possible, reprenez-les bien à plat (téléphone parallèle à l'aile).";
   if (["typique", "proche", "probable"].includes(v.niveau) && k === "mellifera" && parts.C > 0)
     v.explication += ` Ailes de type carnica / ligustica : ${(parts.C * 100).toFixed(0)} %.`;
+  if (["typique", "proche", "probable"].includes(v.niveau) && k === "mellifera" && parts.B > 0)
+    v.explication += ` Ailes de type Buckfast : ${(parts.B * 100).toFixed(0)} %.`;
+  if (k === "buckfast" && ["typique", "proche", "probable"].includes(v.niveau))
+    v.explication += " La Buckfast est une lignée d'élevage, pas une sous-espèce : ce verdict dit seulement que les ailes ressemblent à celles des colonies Buckfast de référence.";
   return v;
 }
-export const COULEURS = { carnica: "#8a5a00", ligustica: "#c99700", caucasia: "#5b6770", mellifera: "#2b2b2b" };
+export const COULEURS = { carnica: "#8a5a00", ligustica: "#c99700", caucasia: "#5b6770", mellifera: "#2b2b2b", buckfast: "#1f6f8b" };
 export function couleurVerdict(niveau, prediction) {
   if (niveau === "typique") return COULEURS[prediction] || "#2b2b2b";
   return { proche: "#d97706", probable: "#d97706", hybride: "#6a3d9a" }[niveau] || "#b3261e";
