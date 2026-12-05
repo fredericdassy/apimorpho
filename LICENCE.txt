@@ -1,5 +1,5 @@
 LICENCE D'UTILISATION D'APIMORPHO
-© 2026 L'Abeille Namuroise — https://www.labeillenamuroise.be/
+© 2026 L'Abeille Namuroise - Frédéric Dassy — https://www.labeillenamuroise.be/
 Tous droits réservés, sauf ce qui est accordé ci-dessous.
 
 (English and Dutch versions below. The French version prevails.
@@ -59,7 +59,7 @@ Contact : l.abeille.namuroise@gmail.com
 
 ==============================================================================================
 APIMORPHO LICENCE (English translation)
-© 2026 L'Abeille Namuroise — https://www.labeillenamuroise.be/ — All rights reserved except as
+© 2026 L'Abeille Namuroise - Frédéric Dassy — https://www.labeillenamuroise.be/ — All rights reserved except as
 granted below.
 
 1. You may, free of charge: use ApiMorpho for your own hives, your association, teaching or
@@ -84,7 +84,7 @@ granted below.
 
 ==============================================================================================
 LICENTIE VAN APIMORPHO (Nederlandse vertaling)
-© 2026 L'Abeille Namuroise — https://www.labeillenamuroise.be/ — Alle rechten voorbehouden,
+© 2026 L'Abeille Namuroise - Frédéric Dassy — https://www.labeillenamuroise.be/ — Alle rechten voorbehouden,
 behalve wat hieronder wordt toegestaan.
 
 1. U mag, kosteloos: ApiMorpho gebruiken voor uw eigen bijenkasten, uw vereniging, onderwijs of

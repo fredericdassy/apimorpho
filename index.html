@@ -166,10 +166,10 @@ main{max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-le
       <img class="reperes-img" src="ressources/reperes.jpg" alt="Aile antérieure avec les 19 jonctions de nervures numérotées" loading="lazy">
     </aside>
   </div>
-  <p class="apropos">ApiMorpho 1.03, version téléphone 13 (modèle microscope), essai. Outil d'orientation, pas un test génétique : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera).<br>
+  <p class="apropos">ApiMorpho 1.04, version téléphone 14, essai. Outil d'orientation, pas un test génétique : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera).<br>
   Références : Nawrocka A., Kandemir İ., Fuchs S., Tofilski A. (2018), Apidologie 49:172–184, CC BY 4.0. Détection des points entraînée notamment sur Oleksa A. et al. (2023), GigaScience 12:giad019, et Machlowska et al. (2026), Zenodo 10.5281/zenodo.18845767 (ODbL 1.0). Calcul : ONNX Runtime.<br>
   Gratuit pour un usage personnel, associatif, d'enseignement ou de recherche non commerciale ; distribution, vente, modification ou extraction des modèles : accord écrit de L'Abeille Namuroise (<a href="LICENCE.txt">licence</a>).<br>
-  © 2026 L'Abeille Namuroise — <a href="https://www.labeillenamuroise.be/">www.labeillenamuroise.be</a></p>
+  © 2026 L'Abeille Namuroise - Frédéric Dassy — <a href="https://www.labeillenamuroise.be/">www.labeillenamuroise.be</a></p>
 </main>
 
 <main id="vueColonie" hidden>
@@ -926,12 +926,12 @@ function validerTout(col) {
   feuille(`<h3>Valider toute la colonie</h3>
     <p>${ailes.length} aile${ailes.length > 1 ? "s ont encore leurs" : " a encore ses"} points automatiques, pas vérifiés.${alerte.length ? ` Dont ${alerte.length} avec des points en rouge ou « à revérifier » : aile${alerte.length > 1 ? "s" : ""} ${alerte.slice(0, 10).map(num).join(", ")}${alerte.length > 10 ? " …" : ""}.` : ""}</p>
     <p class="alerte">Ne validez que si vous avez regardé les points : les ailes validées comptent comme vérifiées dans les points copiés pour ApiMorpho PC.</p>
-    ${alerte.length && sures.length ? `<button class="bt plein" data-v="sures">Valider les ${sures.length} ailes sans alerte</button>` : ""}
-    <button class="bt ${alerte.length ? "" : "plein"}" data-v="toutes">${alerte.length ? `Valider les ${ailes.length} ailes, y compris en rouge` : `Valider les ${ailes.length} ailes`}</button>
+    ${alerte.length ? `<p>Les ailes avec des points en rouge ou « à revérifier » ne sont pas validées : vérifiez-les une à une. Les photos écartées ne le sont jamais.</p>` : ""}
+    ${sures.length ? `<button class="bt plein" data-v="sures">Valider les ${sures.length} aile${sures.length > 1 ? "s" : ""}${alerte.length ? " sans alerte" : ""}</button>` : ""}
     <button class="bt" data-fermer>Annuler</button>`, c => c.addEventListener("click", e => {
     const b = e.target.closest("[data-v]");
     if (!b) return;
-    const liste = b.dataset.v === "sures" ? sures : ailes;
+    const liste = sures.filter(a => !a.ecartee && !aVerifier(a));
     for (const a of liste) { a.statut = "validee"; a.douteux = (a.douteux || []).map(() => false); }
     sauver(col); fermerFeuille(); rendre(); toast(`${liste.length} aile${liste.length > 1 ? "s validées" : " validée"}.`);
   }));
