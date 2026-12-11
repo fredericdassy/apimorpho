@@ -649,18 +649,25 @@ export class Classifieur {
     });
   }
   probasAiles(formes) { return this.probas(this.espace(formes)); }
+  /** Centre, précision, seuil et distances de référence de la sous-espèce k (référence propre si elle existe). */
+  reference(k) {
+    const r = (this.par_classe || {})[k];
+    return r ? [r.centre, r.precision, r.seuil, r.distances_reference]
+             : [this.centres[k], this.precision, this.seuil, this.distances_reference];
+  }
   evaluerColonie(formes) {
     const z = this.espace(formes), pr = this.probas(z), n = z.length, nc = this.classes.length;
     const moy = this.classes.map((_, k) => pr.reduce((s, p) => s + p[k], 0) / n);
     const ki = moy.indexOf(Math.max(...moy)), k = this.classes[ki];
     const zm = z[0].map((_, i) => z.reduce((s, v) => s + v[i], 0) / n);
-    const dist = mahalanobis(zm.map((v, i) => v - this.centres[k][i]), this.precision);
-    const seuil = this.seuil, limite = this.facteur_limite * seuil;
+    const [centre, precision, seuil, ref] = this.reference(k);
+    const dist = mahalanobis(zm.map((v, i) => v - centre[i]), precision);
+    const limite = this.facteur_limite * seuil;
     const niveau = dist <= seuil ? "typique" : dist <= limite ? "proche" : "hors";
     const votes = {};
     pr.forEach(p => { const c = this.classes[p.indexOf(Math.max(...p))]; votes[c] = (votes[c] || 0) + 1; });
     const res = { prediction: k, niveau, distance: dist, seuil, limite,
-                  percentile_reference: 100 * this.distances_reference.filter(d => d < dist).length / this.distances_reference.length,
+                  percentile_reference: 100 * ref.filter(d => d < dist).length / ref.length,
                   probas: Object.fromEntries(this.classes.map((c, i) => [c, moy[i]])),
                   votes: Object.fromEntries(Object.entries(votes).sort((a, b) => b[1] - a[1])),
                   par_aile: pr.map(p => [this.classes[p.indexOf(Math.max(...p))], Math.max(...p)]),
@@ -706,6 +713,36 @@ export function compatible(ss, cle, v) {
   const [, , bas, haut] = REFERENCES[ss][cle], sens = (VERS_EXTREME[ss] || {})[cle] || 0;
   return (v >= bas || sens < 0) && (v <= haut || sens > 0);
 }
+// Répartition des ailes par classe d'indice cubital (comme les éleveurs) : chez l'abeille noire, environ
+// 4 % des ailes dépassent 2,2 ; nettement plus signale un apport étranger possible.
+const BORNES_CI = [1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0];
+export const CI_HAUT = 2.2, CI_HAUT_ATTENDU = 4, CI_HAUT_ALERTE = 10;
+const virgule = x => String(x).replace(".", ",");
+export function classesCI(valeurs) {
+  const ci = valeurs.map(x => x.CI).filter(isFinite), b = [-Infinity, ...BORNES_CI, Infinity];
+  return b.slice(0, -1).map((a, i) => ({
+    classe: a === -Infinity ? `< ${virgule(b[i + 1].toFixed(1))}` : b[i + 1] === Infinity ? `≥ ${virgule(a.toFixed(1))}`
+            : `${virgule(a.toFixed(1))}–${virgule(b[i + 1].toFixed(1))}`,
+    n: ci.filter(x => x >= a && x < b[i + 1]).length, haut: a >= CI_HAUT }));
+}
+export function phraseCiHaut(res) {
+  const p = res.ci_haut_pct;
+  const suite = p > 50 ? "la plupart des ailes sont hors de la plage de l'abeille noire"
+              : p > CI_HAUT_ALERTE ? "à surveiller : apport étranger possible" : "normal pour l'abeille noire";
+  return `Ailes à CI > 2,2 : ${p.toFixed(0)} % (abeille noire : environ ${CI_HAUT_ATTENDU} %) — ${suite}`;
+}
+// Risque qu'une hybridation ne se voie pas à l'indice cubital moyen, d'après Fresnaye J. (1965),
+// Annales de l'Abeille 8 : 271-283 (abeille noire française, CI moyen 1,70).
+const RISQUE_FRESNAYE = [[1.72, null], [1.76, 7], [1.80, 12], [1.84, 14], [1.88, 16], [1.92, 33], [1.96, 50]];
+export function phraseFresnaye(res) {
+  const ci = res.CI.moyenne;
+  if (!isFinite(ci)) return "";
+  const c = virgule(ci.toFixed(2));
+  for (const [borne, r] of RISQUE_FRESNAYE)
+    if (ci < borne) return r === null ? `Indice cubital ${c} : risque d'hybridation non visible très faible (Fresnaye 1965)`
+                                      : `Indice cubital ${c} : risque d'hybridation non visible d'environ ${r} % (Fresnaye 1965)`;
+  return `Indice cubital ${c} : au-delà des colonies noires pures étudiées par Fresnaye (1965), hybridation probable`;
+}
 export function resumer(valeurs) {
   const v = valeurs.filter(x => ["CI", "HI", "DsA"].every(k => isFinite(x[k])));
   if (!v.length) return null;
@@ -717,6 +754,8 @@ export function resumer(valeurs) {
                dans_plage: Object.keys(REFERENCES).filter(s => REFERENCES[s][k][2] <= m && m <= REFERENCES[s][k][3]) };
   }
   res.DsA_negatif = 100 * v.filter(x => x.DsA < 0).length / v.length;
+  res.classes_ci = classesCI(v);
+  res.ci_haut_pct = 100 * v.filter(x => x.CI > CI_HAUT).length / v.length;
   res.conformes = v.filter(x => conforme(x)).length;
   res.conformes_pct = 100 * res.conformes / v.length;
   res.compatibles = Object.keys(REFERENCES).filter(s => ["CI", "HI", "DsA"].every(k => compatible(s, k, res[k].moyenne)));
@@ -730,8 +769,8 @@ export const EXPLICATIONS = {
   typique: "Forme typique de cette sous-espèce.",
   proche: "Un peu au-delà du seuil : probablement cette sous-espèce, à confirmer (plus d'ailes, photos à vérifier, légère hybridation possible).",
   probable: "Presque toutes les ailes et les trois indices classiques désignent cette sous-espèce, mais la forme d'ensemble s'écarte des colonies de référence : photos un peu déformées (prises de biais ?) ou population locale différente des références. À confirmer.",
-  hybride: "Les ailes se partagent entre la lignée M (mellifera) et la lignée C (carnica, ligustica) : croisement probable (une Buckfast donne aussi ce résultat). Seul un test génétique peut le confirmer avec certitude.",
-  hybride_buckfast: "Les ailes se partagent entre le type mellifera et le type Buckfast : croisement probable avec des abeilles Buckfast. Seul un test génétique peut le confirmer avec certitude.",
+  hybride: "Les ailes se partagent entre la lignée M (mellifera) et la lignée C (carnica, ligustica) : croisement probable (une Buckfast donne aussi ce résultat). Seul un test ADN peut le confirmer avec certitude.",
+  hybride_buckfast: "Les ailes se partagent entre le type mellifera et le type Buckfast : croisement probable avec des abeilles Buckfast. Seul un test ADN peut le confirmer avec certitude.",
   hors: "Ne ressemble à aucune des 4 sous-espèces de référence : hybride, Buckfast, autre sous-espèce, ou photos à revoir.",
 };
 export function partsLignees(votes) {
@@ -756,8 +795,10 @@ export function nuancer(v, indices) {
     const corrOk = "distance_corrigee" in v && v.distance_corrigee <= 1.25 * v.seuil_corrige;
     if (unanime && indOk && (v.distance <= 2.5 * v.seuil || corrOk)) { v.niveau = "probable"; v.verdict = `${k} probable (forme atypique)`; }
   }
-  const m = 100 * (v.votes.mellifera || 0) / (n || 1);
-  v.titre = `Mellifera ${m.toFixed(0)} % · autres sous-espèces ${(100 - m).toFixed(0)} %`;
+  // titre sans pourcentage : la sous-espèce la plus probable selon le logiciel (la nuance suit dessous)
+  const quoi = v.niveau === "hybride" ? (parts.B > parts.C ? "hybride mellifera × Buckfast" : "hybride mellifera × carnica/ligustica")
+             : v.niveau === "hors" ? "hors référence" : k;
+  v.titre = `Sous-espèce probable : ${quoi}`;
   v.cle_explication = v.niveau === "hybride" && parts.B > parts.C ? "hybride_buckfast" : v.niveau;
   v.explication = v.verdict[0].toUpperCase() + v.verdict.slice(1) + " — " + EXPLICATIONS[v.cle_explication];
   v.photos_etirees = "etirement" in v && v.etirement > v.seuil_etirement;
@@ -934,7 +975,7 @@ function otsu(hist, n) {
 }
 const medianeHist = (hist, n) => valeurAuRang(hist, Math.floor((n - 1) / 2));
 /** Masque des objets plus sombres que le fond (ailes). */
-function masqueAiles(g) {
+function masqueAiles(g, fraction = 0) {
   const { w, h } = g, fond = fondLisse(g), fl = flou5(g), ecart = new Uint8Array(w * h), hist = new Float64Array(256);
   for (let i = 0; i < ecart.length; i++) { const e = Math.min(255, Math.max(0, fond[i] - fl[i])) | 0; ecart[i] = e; hist[e]++; }
   const n = w * h, seuil = otsu(hist, n), fort = new Uint8Array(n);
@@ -943,7 +984,8 @@ function masqueAiles(g) {
   for (let i = 0; i < n; i++) hd[Math.abs(ecart[i] - med)]++;
   const bruit = medianeHist(hd, n) * 1.48;
   let faible = new Uint8Array(n);
-  for (let i = 0; i < n; i++) faible[i] = ecart[i] > Math.max(4, 3 * bruit) ? 1 : 0;
+  // fraction > 0 : membrane pâle seulement si nettement visible (ailes serrées qui se touchent presque)
+  for (let i = 0; i < n; i++) faible[i] = ecart[i] > Math.max(4, 3 * bruit, fraction * seuil) ? 1 : 0;
   faible = carre3(carre3(faible, w, h, false), w, h, true);
   const union = new Uint8Array(n);
   for (let i = 0; i < n; i++) union[i] = faible[i] | fort[i];
@@ -988,10 +1030,26 @@ export function rectangleMin(H) {
 }
 /** Repère les ailes antérieures d'une photo (image grise). Liste vide ou d'un élément : photo
  *  ordinaire. Coordonnées dans l'image donnée. Ailes postérieures et débris ignorés. */
-export function trouverAiles(gris, coteMax = 1600) {
-  const f = Math.min(1, coteMax / Math.max(gris.w, gris.h));
+// essais quand une photo ne donne pas plusieurs ailes : ailes serrées dont les membranes se soudent
+const FRACTIONS_SERREES = [0.7, 1.0];
+// deux ailes seulement avec le masque strict : longueur minimale (pixels de la photo d'origine)
+const LONGUEUR_MIN_DEUX = 500;
+/** echelle : pixels de la photo d'origine par pixel de « gris » (si l'appelant l'a déjà réduite). */
+export function trouverAiles(gris, coteMax = 1600, echelle = 1) {
+  // image très allongée (une rangée d'ailes) : on la réduit moins, pour garder assez de pixels par aile
+  const f = Math.min(1, Math.max(coteMax / Math.max(gris.w, gris.h), Math.sqrt(coteMax * coteMax * 0.75 / (gris.w * gris.h))));
   const g = f < 1 ? redimAire(gris, Math.round(gris.w * f), Math.round(gris.h * f)) : gris;
-  const { w, h } = g, m = masqueAiles(g), { etiq, n } = etiqueter(m, w, h);
+  let res = chercherAiles(g, f, 0);
+  if (res.length <= 2)
+    for (const fr of FRACTIONS_SERREES) {
+      const autres = chercherAiles(g, f, fr);
+      const assezGrandes = autres.length >= 3 || (autres.length === 2 && Math.min(...autres.map(r => r.lo)) * echelle >= LONGUEUR_MIN_DEUX);
+      if (autres.length >= 2 && autres.length > res.length && assezGrandes) res = autres;
+    }
+  return res;
+}
+function chercherAiles(g, f, fraction) {
+  const { w, h } = g, m = masqueAiles(g, fraction), { etiq, n } = etiqueter(m, w, h);
   const bords = Array.from({ length: n + 1 }, () => []), compte = new Float64Array(n + 1), bord = new Uint8Array(n + 1);
   const x0 = new Float64Array(n + 1).fill(Infinity), x1 = new Float64Array(n + 1).fill(-1), y0 = new Float64Array(n + 1).fill(Infinity), y1 = new Float64Array(n + 1).fill(-1);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {

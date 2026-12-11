@@ -150,6 +150,7 @@ main{max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-le
       <h2>Vos colonies</h2>
       <p>Photographiez 10 à 20 ailes antérieures d'une colonie : les 19 points sont placés sur le téléphone, vous les vérifiez du doigt, et le verdict s'affiche. Rien n'est envoyé sur internet.</p>
       <button class="bt plein" id="nouvelle"><svg class="i"><use href="#i-plus"/></svg>Nouvelle colonie</button>
+      <button class="bt" id="exemple" style="margin-top:8px">Essayer avec une planche exemple (26 ailes)</button>
       <div class="liste" id="listeColonies"></div>
       <p class="apropos" id="stockage"></p>
     </section>
@@ -166,7 +167,7 @@ main{max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-le
       <img class="reperes-img" src="ressources/reperes.jpg" alt="Aile antérieure avec les 19 jonctions de nervures numérotées" loading="lazy">
     </aside>
   </div>
-  <p class="apropos">ApiMorpho 1.04, version téléphone 14, essai. Outil d'orientation, pas un test génétique : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera).<br>
+  <p class="apropos">ApiMorpho 1.06, version téléphone 15. Indicateur fondé sur la forme de l'aile, pas un test ADN : fiez-vous au verdict d'une colonie de 10 à 20 ailes. Sous-espèces de référence : carnica, ligustica, caucasia, mellifera (A. m. iberiensis peut apparaître comme mellifera). Ouvrières et faux-bourdons dérivent d'une ruche à l'autre : quelques ailes d'un échantillon peuvent venir d'une colonie voisine.<br>
   Références : Nawrocka A., Kandemir İ., Fuchs S., Tofilski A. (2018), Apidologie 49:172–184, CC BY 4.0. Détection des points entraînée notamment sur Oleksa A. et al. (2023), GigaScience 12:giad019, et Machlowska et al. (2026), Zenodo 10.5281/zenodo.18845767 (ODbL 1.0). Calcul : ONNX Runtime.<br>
   Gratuit pour un usage personnel, associatif, d'enseignement ou de recherche non commerciale ; distribution, vente, modification ou extraction des modèles : accord écrit de L'Abeille Namuroise (<a href="LICENCE.txt">licence</a>).<br>
   © 2026 L'Abeille Namuroise - Frédéric Dassy — <a href="https://www.labeillenamuroise.be/">www.labeillenamuroise.be</a></p>
@@ -335,7 +336,7 @@ async function chercherPlanche(bm, W, H) {
   const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
   const c = cv.getContext("2d", { willReadFrequently: true });
   c.drawImage(bm, 0, 0, w, h);
-  const rgba = c.getImageData(0, 0, w, h).data, regs = m.trouverAiles(m.grisMin(rgba, w, h), COTE_PLANCHE);
+  const rgba = c.getImageData(0, 0, w, h).data, regs = m.trouverAiles(m.grisMin(rgba, w, h), COTE_PLANCHE, 1 / f);
   if (regs.length < 2) return regs.petites >= 2 ? { petites: regs.petites, longueur: regs.longueurPetites / f } : null;
   // couleur du fond : médiane des pixels hors des ailes
   const mk = document.createElement("canvas"); mk.width = w; mk.height = h;
@@ -527,6 +528,19 @@ function rendreAccueil() {
   $("stockage").textContent = BD.dispo() ? "Les colonies restent sur ce téléphone, dans ce navigateur. Copiez les résultats (menu ⋯ d'une colonie) pour les garder ailleurs."
                                          : "Ce navigateur ne garde pas les données : copiez les résultats avant de fermer la page.";
 }
+/** Répartition des ailes par classe d'indice cubital (barres, rouges au-dessus de 2,2) et repères. */
+function repartitionCI(r) {
+  if (!r.classes_ci) return "";
+  const plus = Math.max(1, ...r.classes_ci.map(c => c.n));
+  const barres = r.classes_ci.map(c => `<div style="display:flex;align-items:center;gap:6px;font-size:.85em;line-height:1.35">
+      <span style="width:62px;text-align:right;color:var(--doux)">${esc(c.classe)}</span>
+      <span style="display:inline-block;height:9px;border-radius:2px;width:${(140 * c.n / plus).toFixed(0)}px;background:${c.haut ? "#d32f2f" : "#64a0dc"}"></span>
+      <span>${c.n || ""}</span></div>`).join("");
+  const alerte = r.ci_haut_pct > m.CI_HAUT_ALERTE;
+  return `<p style="margin-top:8px"><b>Répartition de l'indice cubital</b></p>${barres}
+      <p style="margin-top:6px${alerte ? ";color:#c62828;font-weight:700" : ""}">${esc(m.phraseCiHaut(r))}</p>
+      <p>${esc(m.phraseFresnaye(r))}</p>`;
+}
 function rendreColonie(col) {
   const v = verdict(col);
   let h, h2 = "";
@@ -536,6 +550,7 @@ function rendreColonie(col) {
     const coul = m.couleurVerdict(v.niveau, v.prediction);
     h = `<h2>${esc(v.titre)}</h2><span class="puce" style="background:${coul}">${esc(v.verdict[0].toUpperCase() + v.verdict.slice(1))}</span>`;
     h2 = `<p class="explic" style="margin-top:12px">${esc(m.EXPLICATIONS[v.cle_explication || v.niveau])}${v.niveau !== "hybride" && v.prediction === "mellifera" && v.lignees.C > 0 && ["typique", "proche", "probable"].includes(v.niveau) ? ` Ailes de type carnica / ligustica : ${f0(100 * v.lignees.C)} %.` : ""}${v.niveau !== "hybride" && v.prediction === "mellifera" && v.lignees.B > 0 && ["typique", "proche", "probable"].includes(v.niveau) ? ` Ailes de type Buckfast : ${f0(100 * v.lignees.B)} %.` : ""}</p>
+      <p class="explic" style="font-size:.88em;opacity:.8">Indicateur fondé sur la forme de l'aile, pas un test ADN.</p>
       ${v.ailes_aberrantes && v.ailes_aberrantes.length ? `<p class="alerte">Forme très différente du reste de la colonie, à revérifier : ${v.ailes_aberrantes.slice(0, 6).map(x => `aile ${col.ailes.indexOf(x.aile) + 1} (point ${x.point})`).join(", ")}${v.ailes_aberrantes.length > 6 ? " …" : ""}.</p>` : ""}
       ${v.avertissement ? `<p class="alerte">Moins de 10 ailes : verdict peu sûr, analysez-en 10 à 20.</p>` : ""}
       ${v.photos_etirees ? `<p class="alerte">Ailes plus étirées que 95 % des colonies de référence (${v.etirement.toFixed(3).replace(".", ",")} pour ≤ ${v.seuil_etirement.toFixed(3).replace(".", ",")}) : photos peut-être prises de biais. Reprenez-les bien à plat, téléphone parallèle à l'aile.</p>` : ""}`;
@@ -553,6 +568,7 @@ function rendreColonie(col) {
     if (r) d += `<table class="tab"><thead><tr><th>Indice (${r.n} ailes)</th><th>Colonie</th><th>Situation</th></tr></thead><tbody>${["CI", "HI", "DsA"].map(k =>
       `<tr><td>${INDICES[k]}</td><td class="n">${k === "DsA" && r[k].moyenne > 0 ? "+" : ""}${f2(r[k].moyenne)} ± ${f2(r[k].ecart_type)}</td><td>${esc(situer(r[k].moyenne, k))}</td></tr>`).join("")}</tbody></table>
       <p style="margin-top:8px">DsA négatif : ${f0(r.DsA_negatif)} % des ailes. Standard mellifera (CI 1 à 2,1, DsA −10 à 0°, HI 0,7 à 0,923) : ${r.conformes} aile${r.conformes > 1 ? "s" : ""} conforme${r.conformes > 1 ? "s" : ""} sur ${r.n} (${f0(r.conformes_pct)} %).</p>
+      ${repartitionCI(r)}
       <p>${r.compatibles.length ? "Les trois indices sont compatibles avec : " + esc(r.compatibles.join(", ")) + "." : "Aucune sous-espèce de référence n'a ses trois indices dans les plages de la colonie."}</p>`;
   }
   $("details").innerHTML = d; $("details").hidden = !d;
@@ -619,10 +635,12 @@ function resume(col) {
     L.push(...lignesDetails(v), "Ailes : " + m.pourcentages(v.votes).map(([s, p]) => `${s} ${f0(p)} % (${v.votes[s]})`).join(", "));
     const r = v.indices;
     if (r) L.push(`Indices classiques (${r.n} ailes) :`, ...["CI", "HI", "DsA"].map(k => `  ${INDICES[k]} : ${k === "DsA" && r[k].moyenne > 0 ? "+" : ""}${f2(r[k].moyenne)} ± ${f2(r[k].ecart_type)} — ${situer(r[k].moyenne, k)}`),
-      `  DsA négatif : ${f0(r.DsA_negatif)} % des ailes ; standard mellifera : ${r.conformes} sur ${r.n} (${f0(r.conformes_pct)} %)`);
+      `  DsA négatif : ${f0(r.DsA_negatif)} % des ailes ; standard mellifera : ${r.conformes} sur ${r.n} (${f0(r.conformes_pct)} %)`,
+      "  Répartition de l'indice cubital : " + r.classes_ci.filter(c => c.n).map(c => `${c.classe} : ${c.n}`).join(" · "),
+      "  " + m.phraseCiHaut(r), "  " + m.phraseFresnaye(r));
   }
   L.push("", "Par aile :", ...col.ailes.map((a, i) => { const e = especeAile(a); return `  ${i + 1}. ${a.nom} — ${e ? `${e[0]} ${f0(100 * e[1])} %` : etatAile(a)[0]}`; }));
-  L.push("", "Analyse faite sur téléphone avec ApiMorpho 1.01 (outil d'orientation, pas un test génétique).");
+  L.push("", "Analyse faite sur téléphone avec ApiMorpho 1.06 : indicateur fondé sur la forme de l'aile, pas un test ADN.");
   return L.join("\n");
 }
 function csvPoints(col) {
@@ -915,6 +933,17 @@ $("nouvelle").addEventListener("click", () => {
     const ok = () => { const col = { id: uid(), nom: i.value.trim() || `Colonie ${n}`, cree: Date.now(), ailes: [] }; etat.colonies.push(col); sauver(col); fermerFeuille(); ouvrirColonie(col.id); };
     c.querySelector("[data-ok]").addEventListener("click", ok); i.addEventListener("keydown", e => e.key === "Enter" && ok());
   });
+});
+// planche exemple : 26 ailes d'abeille noire scannées à 2400 ppp, pour essayer l'appli sans ses propres photos
+$("exemple").addEventListener("click", async () => {
+  const col = { id: uid(), nom: "Planche exemple", cree: Date.now(), ailes: [] };
+  etat.colonies.push(col); sauver(col); ouvrirColonie(col.id);
+  try {
+    const r = await fetch("ressources/exemple_planche.jpg");
+    if (!r.ok) throw new Error(r.status);
+    const f = new File([await r.blob()], "exemple_planche.jpg", { type: "image/jpeg" });
+    await ajouterPhotos([f]);
+  } catch (e) { toast("Planche exemple introuvable (connexion ?)"); }
 });
 /** « Points bons » pour toutes les ailes pas encore vérifiées de la colonie. */
 function validerTout(col) {

@@ -1,9 +1,9 @@
 // ApiMorpho — fonctionnement hors ligne (version installable uniquement).
 // Changer VERSION à chaque mise à jour des fichiers : l'ancien cache est alors remplacé.
-const VERSION = "apimorpho-1.04-1";   // 3 : mises à jour immédiates, ailes trop petites signalées
+const VERSION = "apimorpho-1.06-3";   // 1.06 : nouveau modèle de points, référence belge, sous-espèce probable, répartition du CI
 const FICHIERS = ["./", "index.html", "moteur.js", "travailleur.js", "manifest.json",
   "modeles/classifieur.json", "modeles/cadrage.json", "modeles/modele.json",
-  "ressources/reperes.jpg", "ressources/icone-180.png", "ressources/icone-192.png", "ressources/icone-512.png",
+  "ressources/reperes.jpg", "ressources/exemple_planche.jpg", "ressources/icone-180.png", "ressources/icone-192.png", "ressources/icone-512.png",
   "ort/ort.wasm.min.js", "ort/ort-wasm-simd-threaded.mjs", "ort/ort-wasm-simd-threaded.wasm"];
 
 self.addEventListener("install", e => {
