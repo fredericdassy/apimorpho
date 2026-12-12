@@ -936,14 +936,15 @@ $("nouvelle").addEventListener("click", () => {
 });
 // planche exemple : 26 ailes d'abeille noire scannées à 2400 ppp, pour essayer l'appli sans ses propres photos
 $("exemple").addEventListener("click", async () => {
-  const col = { id: uid(), nom: "Planche exemple", cree: Date.now(), ailes: [] };
-  etat.colonies.push(col); sauver(col); ouvrirColonie(col.id);
-  try {
+  let f;
+  try {             // d'abord la photo : pas de colonie vide si elle manque
     const r = await fetch("ressources/exemple_planche.jpg");
     if (!r.ok) throw new Error(r.status);
-    const f = new File([await r.blob()], "exemple_planche.jpg", { type: "image/jpeg" });
-    await ajouterPhotos([f]);
-  } catch (e) { toast("Planche exemple introuvable (connexion ?)"); }
+    f = new File([await r.blob()], "exemple_planche.jpg", { type: "image/jpeg" });
+  } catch (e) { toast("Planche exemple introuvable (connexion ?)"); return; }
+  const col = { id: uid(), nom: "Planche exemple", cree: Date.now(), ailes: [] };
+  etat.colonies.push(col); sauver(col); ouvrirColonie(col.id);
+  await ajouterPhotos([f]);
 });
 /** « Points bons » pour toutes les ailes pas encore vérifiées de la colonie. */
 function validerTout(col) {
